@@ -16,7 +16,8 @@ vía **Evolution API** para el módulo CRM (rubro inmobiliario).
 | RRHH | `Erp.Services.HR` | Empleados, planillas, asistencia, contratos, evaluaciones |
 | Tesorería | `Erp.Services.Treasury` | Bancos, conciliación, pagos, cobranzas, movimientos de caja |
 | CRM | `Erp.Services.CRM` | Clientes, leads, pipeline, propiedades (inmobiliaria), WhatsApp |
-| Sistemas | `Erp.Services.Systems` | Auditoría, configuración global, integraciones, jobs |
+| Ventas | `Erp.Services.Sales` | Cotizaciones, pedidos, comprobantes electrónicos (SUNAT), POS |
+| Sistemas | `Erp.Services.Systems` | Auditoría, notificaciones (in-app + email), aprobaciones, jobs |
 
 ## Arquitectura
 
@@ -46,7 +47,8 @@ vía **Evolution API** para el módulo CRM (rubro inmobiliario).
 erp/
 ├── backend/
 │   ├── Erp.sln
-│   ├── docker-compose.yml          # SQL Server, Postgres, RabbitMQ, Redis, Evolution API
+│   ├── docker-compose.yml          # SQL Server, Postgres, RabbitMQ, Redis, Evolution API,
+│   │                               # Jaeger (trazas), Mailpit (buzón email demo)
 │   └── src/
 │       ├── ApiGateway/             # YARP reverse proxy
 │       ├── BuildingBlocks/
@@ -61,6 +63,7 @@ erp/
 │           ├── Erp.Services.HR/
 │           ├── Erp.Services.Treasury/
 │           ├── Erp.Services.CRM/
+│           ├── Erp.Services.Sales/
 │           └── Erp.Services.Systems/
 ├── frontend/                       # Angular app
 └── docs/                           # arquitectura, módulos, multi-tenancy, roadmap
@@ -78,5 +81,24 @@ dotnet run --project src/Services/Erp.Services.Identity
 # Frontend
 cd frontend && npm install && ng serve
 ```
+
+## Demo
+
+Con `docker-compose up -d` todo el stack queda levantado con datos de ejemplo
+(empresa "Inmobiliaria Demo S.A.C.", plan de cuentas, productos con stock,
+clientes, propiedades, empleados y cuentas bancarias):
+
+| Recurso | URL / credenciales |
+|---|---|
+| Frontend | http://localhost:4200 |
+| API Gateway | http://localhost:5000 |
+| Usuarios demo | `admin`/`admin123` (rol Administrador), `vendedor`/`vendedor123` |
+| Trazas (Jaeger) | http://localhost:16686 |
+| Buzón email (Mailpit) | http://localhost:8025 |
+| RabbitMQ (management) | http://localhost:15672 (`erp`/`erp`) |
+
+Los emails que generan las notificaciones se capturan en Mailpit — no llegan a
+destinatarios reales. Para SMTP real: `Smtp:Host/Port/User/Password` en el
+servicio Systems.
 
 Ver `docs/` para el detalle de arquitectura, modelo multi-empresa y roadmap.

@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { TenantService } from '../../core/tenant.service';
 
 interface AuditLog {
   id: string; action: string; entityName: string; entityId?: string;
@@ -18,6 +19,18 @@ interface Approval {
 }
 interface ApprovalRule {
   id: string; entityType: string; minAmount: number; approverRole: string; isActive: boolean;
+}
+interface ErpUser {
+  id: string; username: string; email: string; isActive: boolean; roles: string[];
+}
+interface ErpRole {
+  id: string; name: string; description: string; permissions: string[];
+}
+interface Company {
+  id: string; name: string; taxId: string; sector: string; currency: string; isActive: boolean;
+}
+interface Branch {
+  id: string; companyId: string; name: string; address: string; isActive: boolean;
 }
 
 @Component({
@@ -128,27 +141,129 @@ interface ApprovalRule {
           </tbody>
         </table>
       }
+
+      @if (tab() === 'Usuarios') {
+        <form class="inline-form" (ngSubmit)="createUser()">
+          <input [(ngModel)]="newUser.username" name="uname" placeholder="Usuario" required />
+          <input [(ngModel)]="newUser.email" name="uemail" type="email" placeholder="Email" required />
+          <input [(ngModel)]="newUser.password" name="upass" type="password" placeholder="Contraseña" required />
+          <select [(ngModel)]="newUser.roleId" name="urole">
+            <option value="">Sin rol</option>
+            @for (r of erpRoles(); track r.id) {
+              <option [value]="r.id">{{ r.name }}</option>
+            }
+          </select>
+          <button type="submit">Crear usuario</button>
+        </form>
+        <table>
+          <thead><tr><th>Usuario</th><th>Email</th><th>Roles</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (u of users(); track u.id) {
+              <tr>
+                <td>{{ u.username }}</td>
+                <td>{{ u.email }}</td>
+                <td>
+                  @for (r of u.roles; track r) {
+                    <span class="badge">{{ r }}</span>
+                  }
+                </td>
+                <td>{{ u.isActive ? 'Activo' : 'Inactivo' }}</td>
+                <td>
+                  <button (click)="toggleUser(u)">{{ u.isActive ? 'Desactivar' : 'Activar' }}</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Roles') {
+        <form class="inline-form" (ngSubmit)="createRole()">
+          <input [(ngModel)]="newRole.name" name="rname" placeholder="Nombre" required />
+          <input [(ngModel)]="newRole.description" name="rdesc" placeholder="Descripción" />
+          <input [(ngModel)]="newRole.permissions" name="rperms" placeholder="Permisos (p.ej. sales.*, crm.*)" />
+          <button type="submit">Crear rol</button>
+        </form>
+        <table>
+          <thead><tr><th>Rol</th><th>Descripción</th><th>Permisos</th></tr></thead>
+          <tbody>
+            @for (r of erpRoles(); track r.id) {
+              <tr>
+                <td>{{ r.name }}</td>
+                <td>{{ r.description }}</td>
+                <td>
+                  @for (p of r.permissions; track p) {
+                    <span class="badge">{{ p }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Empresas') {
+        <form class="inline-form" (ngSubmit)="createCompany()">
+          <input [(ngModel)]="newCompany.name" name="cname" placeholder="Razón social" required />
+          <input [(ngModel)]="newCompany.taxId" name="ctax" placeholder="RUC" required />
+          <select [(ngModel)]="newCompany.sector" name="csector">
+            <option>Inmobiliaria</option><option>Retail</option><option>Servicios</option>
+            <option>Manufactura</option><option>Construcción</option>
+          </select>
+          <select [(ngModel)]="newCompany.currency" name="ccur">
+            <option>PEN</option><option>USD</option><option>EUR</option>
+          </select>
+          <button type="submit">Crear empresa</button>
+        </form>
+        <table>
+          <thead><tr><th>Empresa</th><th>RUC</th><th>Rubro</th><th>Moneda</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (c of companies(); track c.id) {
+              <tr>
+                <td>{{ c.name }}</td>
+                <td>{{ c.taxId }}</td>
+                <td><span class="badge">{{ c.sector }}</span></td>
+                <td>{{ c.currency }}</td>
+                <td>{{ c.isActive ? 'Activa' : 'Inactiva' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+
+        <h3>Sucursales</h3>
+        <form class="inline-form" (ngSubmit)="createBranch()">
+          <select [(ngModel)]="newBranch.companyId" name="bcompany" required>
+            <option value="">— empresa —</option>
+            @for (c of companies(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newBranch.name" name="bname" placeholder="Nombre sucursal" required />
+          <input [(ngModel)]="newBranch.address" name="baddr" placeholder="Dirección" />
+          <button type="submit">Crear sucursal</button>
+        </form>
+        <table>
+          <thead><tr><th>Sucursal</th><th>Dirección</th><th>Activa</th></tr></thead>
+          <tbody>
+            @for (b of branches(); track b.id) {
+              <tr>
+                <td>{{ b.name }}</td>
+                <td>{{ b.address }}</td>
+                <td>{{ b.isActive ? 'Sí' : 'No' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
     </section>
   `,
-  styles: `
-    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-    .tabs button { padding: 0.5rem 1rem; border: 1px solid #cbd5e1; background: #fff; border-radius: 0.4rem; cursor: pointer; }
-    .tabs button.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-    .inline-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-    input, select { padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; }
-    table { width: 100%; border-collapse: collapse; background: #fff; }
-    th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
-    .badge { background: #e0e7ff; color: #3730a3; padding: 0.15rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; }
-    .badge.del { background: #fee2e2; color: #991b1b; }
-    tr.unread td { font-weight: 600; }
-    button { border: 1px solid #cbd5e1; background: #fff; border-radius: 0.3rem; cursor: pointer; padding: 0.35rem 0.7rem; }
-    button[type='submit'] { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-  `,
+  // Estilos compartidos en styles.scss global
 })
 export class Systems implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly tenant = inject(TenantService);
 
-  protected readonly tabs = ['Auditoría', 'Notificaciones', 'Aprobaciones'];
+  protected readonly tabs = ['Auditoría', 'Notificaciones', 'Aprobaciones', 'Usuarios', 'Roles', 'Empresas'];
   protected readonly tab = signal('Auditoría');
   protected readonly auditLogs = signal<AuditLog[]>([]);
   protected readonly notifications = signal<Notification[]>([]);
@@ -158,6 +273,14 @@ export class Systems implements OnInit {
   protected readonly approvals = signal<Approval[]>([]);
   protected readonly rules = signal<ApprovalRule[]>([]);
   protected newRule = { entityType: 'PurchaseOrder', minAmount: 10000, approverRole: 'Administrador' };
+  protected readonly users = signal<ErpUser[]>([]);
+  protected readonly erpRoles = signal<ErpRole[]>([]);
+  protected newUser = { username: '', email: '', password: '', roleId: '' };
+  protected newRole = { name: '', description: '', permissions: '' };
+  protected readonly companies = signal<Company[]>([]);
+  protected readonly branches = signal<Branch[]>([]);
+  protected newCompany = { name: '', taxId: '', sector: 'Inmobiliaria', currency: 'PEN' };
+  protected newBranch = { companyId: '', name: '', address: '' };
 
   ngOnInit(): void {
     this.loadAudit();
@@ -166,6 +289,69 @@ export class Systems implements OnInit {
     this.loadApprovals();
     this.http.get<ApprovalRule[]>('/systems/api/approvals/rules')
       .subscribe((x) => this.rules.set(x));
+    this.loadUsers();
+    this.http.get<ErpRole[]>('/identity/api/roles')
+      .subscribe((x) => this.erpRoles.set(x));
+    this.loadCompanies();
+  }
+
+  protected loadCompanies(): void {
+    this.http.get<Company[]>('/tenant/api/companies/all')
+      .subscribe((x) => this.companies.set(x));
+    this.http.get<Branch[]>('/tenant/api/branches')
+      .subscribe((x) => this.branches.set(x));
+  }
+
+  protected createCompany(): void {
+    this.http.post<Company>('/tenant/api/companies', this.newCompany).subscribe(() => {
+      this.newCompany = { name: '', taxId: '', sector: 'Inmobiliaria', currency: 'PEN' };
+      this.loadCompanies();
+      this.tenant.loadCompanies(); // refresca el selector del sidebar
+    });
+  }
+
+  protected createBranch(): void {
+    this.http.post<Branch>('/tenant/api/branches', this.newBranch).subscribe(() => {
+      this.newBranch = { companyId: '', name: '', address: '' };
+      this.loadCompanies();
+    });
+  }
+
+  protected loadUsers(): void {
+    this.http.get<ErpUser[]>('/identity/api/users')
+      .subscribe((x) => this.users.set(x));
+  }
+
+  protected createUser(): void {
+    const body = {
+      username: this.newUser.username,
+      email: this.newUser.email,
+      password: this.newUser.password,
+      roleIds: this.newUser.roleId ? [this.newUser.roleId] : [],
+    };
+    this.http.post<ErpUser>('/identity/api/users', body).subscribe(() => {
+      this.newUser = { username: '', email: '', password: '', roleId: '' };
+      this.loadUsers();
+    });
+  }
+
+  protected toggleUser(u: ErpUser): void {
+    this.http.put<ErpUser>(`/identity/api/users/${u.id}`, { isActive: !u.isActive })
+      .subscribe(() => this.loadUsers());
+  }
+
+  protected createRole(): void {
+    const body = {
+      name: this.newRole.name,
+      description: this.newRole.description,
+      permissions: this.newRole.permissions
+        ? this.newRole.permissions.split(',').map((p) => p.trim()).filter((p) => p)
+        : [],
+    };
+    this.http.post<ErpRole>('/identity/api/roles', body).subscribe((r) => {
+      this.erpRoles.update((l) => [...l, r]);
+      this.newRole = { name: '', description: '', permissions: '' };
+    });
   }
 
   protected loadApprovals(): void {

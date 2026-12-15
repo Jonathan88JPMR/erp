@@ -16,6 +16,8 @@ builder.Services.AddErpOutbox<HRDbContext>();
 var app = builder.Build();
 
 await app.UseErpDatabaseAsync<HRDbContext>();
+await HRSeeder.SeedAsync(
+    app.Services.CreateScope().ServiceProvider.GetRequiredService<HRDbContext>());
 
 app.UseAuthentication();
 app.UseErpTenancy();

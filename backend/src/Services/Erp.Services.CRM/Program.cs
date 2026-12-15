@@ -19,6 +19,8 @@ builder.Services.AddHostedService<RentalMaintenanceJob>();
 var app = builder.Build();
 
 await app.UseErpDatabaseAsync<CRMDbContext>();
+await CRMSeeder.SeedAsync(
+    app.Services.CreateScope().ServiceProvider.GetRequiredService<CRMDbContext>());
 
 app.UseAuthentication();
 app.UseErpTenancy();

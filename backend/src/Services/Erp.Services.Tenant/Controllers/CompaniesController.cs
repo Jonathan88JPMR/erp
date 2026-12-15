@@ -25,6 +25,13 @@ public class CompaniesController : ControllerBase
     public async Task<IActionResult> GetAll(CancellationToken ct)
         => Ok(await _db.Companies.Take(100).ToListAsync(ct));
 
+    /// <summary>Todas las empresas (administración multiempresa; ignora el filtro de tenant).</summary>
+    [HttpGet("all")]
+    public async Task<IActionResult> GetAllTenants(CancellationToken ct)
+        => Ok(await _db.Companies.IgnoreQueryFilters()
+            .Select(c => new { c.Id, c.Name, c.TaxId, c.Sector, c.Currency, c.IsActive })
+            .ToListAsync(ct));
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
         => await _db.Companies.FindAsync([id], ct) is { } e ? Ok(e) : NotFound();
@@ -32,6 +39,8 @@ public class CompaniesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] Company entity, CancellationToken ct)
     {
+        // Una empresa nueva es su propio tenant (TenantId = su Id).
+        entity.TenantId = entity.Id;
         _db.Companies.Add(entity);
         await _db.SaveChangesAsync(ct);
         return CreatedAtAction(nameof(GetById), new { id = entity.Id }, entity);

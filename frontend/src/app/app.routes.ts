@@ -46,6 +46,11 @@ export const routes: Routes = [
           import('./modules/sales/sales').then((m) => m.Sales),
       },
       {
+        path: 'ventas/documento/:id',
+        loadComponent: () =>
+          import('./modules/sales/invoice-print').then((m) => m.InvoicePrint),
+      },
+      {
         path: 'crm',
         loadComponent: () => import('./modules/crm/crm').then((m) => m.Crm),
       },

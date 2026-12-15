@@ -1,0 +1,41 @@
+using Erp.Services.HR.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Services.HR.Infrastructure;
+
+/// <summary>Datos iniciales de desarrollo: empleados, contratos y conceptos de planilla (PE).</summary>
+public static class HRSeeder
+{
+    public static readonly Guid DemoTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    public static async Task SeedAsync(HRDbContext db)
+    {
+        if (await db.Employees.AnyAsync())
+            return;
+
+        var empleados = new[]
+        {
+            new Employee { FirstName = "Ana", LastName = "Torres", Email = "ana.torres@erp.local", Position = "Gerente de Ventas", HireDate = DateTime.UtcNow.AddYears(-3), Salary = 8500m, TenantId = DemoTenantId },
+            new Employee { FirstName = "Luis", LastName = "Mendoza", Email = "luis.mendoza@erp.local", Position = "Contador", HireDate = DateTime.UtcNow.AddYears(-2), Salary = 4500m, TenantId = DemoTenantId },
+            new Employee { FirstName = "Rosa", LastName = "Chávez", Email = "rosa.chavez@erp.local", Position = "Asistente administrativa", HireDate = DateTime.UtcNow.AddMonths(-8), Salary = 1800m, TenantId = DemoTenantId },
+        };
+        db.Employees.AddRange(empleados);
+
+        foreach (var e in empleados)
+            db.Contracts.Add(new Contract
+            {
+                EmployeeId = e.Id,
+                StartDate = e.HireDate,
+                Salary = e.Salary,
+                Position = e.Position,
+                TenantId = DemoTenantId
+            });
+
+        db.PayrollConcepts.AddRange(
+            new PayrollConcept { Name = "ONP", Kind = "Descuento", Calculation = "Percent", Value = 13m, Country = "PE", TenantId = DemoTenantId },
+            new PayrollConcept { Name = "EsSalud", Kind = "Aporte", Calculation = "Percent", Value = 9m, Country = "PE", TenantId = DemoTenantId },
+            new PayrollConcept { Name = "Asignación familiar", Kind = "Ingreso", Calculation = "Fixed", Value = 102.5m, Country = "PE", TenantId = DemoTenantId });
+
+        await db.SaveChangesAsync();
+    }
+}

@@ -12,6 +12,7 @@ builder.Services.AddErpJwtBearer(builder.Configuration);
 builder.Services.AddErpDbContext<SystemsDbContext>(builder.Configuration);
 builder.Services.AddErpMessaging(builder.Configuration, typeof(SystemsDbContext).Assembly);
 builder.Services.AddErpOutbox<SystemsDbContext>();
+builder.Services.AddSingleton<EmailSender>();
 
 var app = builder.Build();
 

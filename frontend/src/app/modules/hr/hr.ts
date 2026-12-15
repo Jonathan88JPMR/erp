@@ -110,7 +110,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
                 <td>
                   @if (p.status === 'Open') {
                     <button (click)="generate(p)">Generar sueldos</button>
-                    <button class="close" (click)="closePayroll(p)">Cerrar</button>
+                    <button class="btn-del" (click)="closePayroll(p)">Cerrar</button>
                   }
                 </td>
               </tr>
@@ -147,8 +147,8 @@ interface VacationBalance { entitlement: number; used: number; available: number
                 <td><span class="badge">{{ v.status }}</span></td>
                 <td>
                   @if (v.status === 'Pending') {
-                    <button class="recv" (click)="approveVacation(v)">Aprobar</button>
-                    <button class="close" (click)="rejectVacation(v)">Rechazar</button>
+                    <button class="btn-ok" (click)="approveVacation(v)">Aprobar</button>
+                    <button class="btn-del" (click)="rejectVacation(v)">Rechazar</button>
                   }
                 </td>
               </tr>
@@ -220,21 +220,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
       }
     </section>
   `,
-  styles: `
-    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-    .tabs button { padding: 0.5rem 1rem; border: 1px solid #cbd5e1; background: #fff; border-radius: 0.4rem; cursor: pointer; }
-    .tabs button.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-    .inline-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
-    input, select { padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; }
-    table { width: 100%; border-collapse: collapse; background: #fff; }
-    th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
-    .badge { background: #e0e7ff; color: #3730a3; padding: 0.15rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; }
-    button { border: 1px solid #cbd5e1; background: #fff; border-radius: 0.3rem; cursor: pointer; padding: 0.35rem 0.7rem; }
-    button[type='submit'] { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-    .close { background: #dc2626; color: #fff; border-color: #dc2626; margin-left: 0.4rem; }
-    .recv { background: #059669; color: #fff; border: none; padding: 0.35rem 0.6rem; border-radius: 0.3rem; cursor: pointer; }
-    .hint { font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem; }
-  `,
+  // Estilos compartidos en styles.scss global
 })
 export class Hr implements OnInit {
   private readonly http = inject(HttpClient);

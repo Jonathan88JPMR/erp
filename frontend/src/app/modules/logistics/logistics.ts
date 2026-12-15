@@ -16,6 +16,15 @@ interface PurchaseOrder {
   id: string; number: string; supplierName: string; status: string;
   totalAmount?: number; lines: { productId: string; quantity: number; unitPrice: number }[];
 }
+interface Supplier {
+  id: string; name: string; taxId: string; contactName?: string;
+  phone?: string; email?: string; currency: string; isActive: boolean;
+}
+interface DispatchGuide {
+  id: string; number: string; recipientName: string; destinationAddress: string;
+  status: string; vehiclePlate?: string; reference?: string;
+  lines: { description: string; quantity: number }[];
+}
 interface WarehouseTransfer {
   id: string; number: string; fromWarehouseId: string; toWarehouseId: string;
   status: string; notes?: string;
@@ -72,9 +81,43 @@ interface WarehouseTransfer {
         </table>
       }
 
+      @if (tab() === 'Proveedores') {
+        <form class="inline-form" (ngSubmit)="createSupplier()">
+          <input [(ngModel)]="newSupplier.name" name="sname" placeholder="Razón social" required />
+          <input [(ngModel)]="newSupplier.taxId" name="stax" placeholder="RUC" required />
+          <input [(ngModel)]="newSupplier.contactName" name="scontact" placeholder="Contacto" />
+          <input [(ngModel)]="newSupplier.phone" name="sphone" placeholder="Teléfono" />
+          <input [(ngModel)]="newSupplier.email" name="semail" placeholder="Email" />
+          <select [(ngModel)]="newSupplier.currency" name="scur">
+            <option>PEN</option><option>USD</option><option>EUR</option>
+          </select>
+          <button type="submit">Agregar</button>
+        </form>
+        <table>
+          <thead><tr><th>Proveedor</th><th>RUC</th><th>Contacto</th><th>Teléfono</th><th>Moneda</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (s of suppliers(); track s.id) {
+              <tr>
+                <td>{{ s.name }}</td>
+                <td>{{ s.taxId }}</td>
+                <td>{{ s.contactName }}</td>
+                <td>{{ s.phone }}</td>
+                <td>{{ s.currency }}</td>
+                <td><span class="badge">{{ s.isActive ? 'Activo' : 'Inactivo' }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
       @if (tab() === 'Compras') {
         <form class="inline-form" (ngSubmit)="createPO()">
-          <input [(ngModel)]="newPO.supplier" name="supplier" placeholder="Proveedor" required />
+          <select [(ngModel)]="newPO.supplierId" name="supplier" required>
+            <option value="">Proveedor…</option>
+            @for (s of suppliers(); track s.id) {
+              <option [value]="s.id">{{ s.name }}</option>
+            }
+          </select>
           <select [(ngModel)]="newPO.productId" name="product">
             <option value="">Producto…</option>
             @for (p of products(); track p.id) {
@@ -105,7 +148,7 @@ interface WarehouseTransfer {
                         <option [value]="w.id">{{ w.name }}</option>
                       }
                     </select>
-                    <button class="recv" (click)="receive(po)">Recibir</button>
+                    <button class="btn-ok" (click)="receive(po)">Recibir</button>
                   }
                 </td>
               </tr>
@@ -113,6 +156,54 @@ interface WarehouseTransfer {
           </tbody>
         </table>
       }
+      @if (tab() === 'Guías') {
+        <form class="inline-form" (ngSubmit)="createGuide()">
+          <select [(ngModel)]="newGuide.warehouseId" name="gwh" required>
+            <option value="">Almacén origen…</option>
+            @for (w of warehouses(); track w.id) {
+              <option [value]="w.id">{{ w.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newGuide.recipientName" name="gname" placeholder="Destinatario" required />
+          <input [(ngModel)]="newGuide.recipientTaxId" name="gtax" placeholder="RUC" required />
+          <input [(ngModel)]="newGuide.destinationAddress" name="gaddr" placeholder="Dirección destino" required />
+          <select [(ngModel)]="newGuide.productId" name="gprod" required>
+            <option value="">Producto…</option>
+            @for (p of products(); track p.id) {
+              <option [value]="p.id">{{ p.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newGuide.quantity" name="gqty" type="number" placeholder="Cant." style="width:80px" />
+          <input [(ngModel)]="newGuide.vehiclePlate" name="gplate" placeholder="Placa" style="width:90px" />
+          <input [(ngModel)]="newGuide.reference" name="gref" placeholder="Ref (F001-…)" style="width:110px" />
+          <button type="submit">Emitir guía</button>
+        </form>
+        <table>
+          <thead><tr><th>N°</th><th>Destinatario</th><th>Destino</th><th>Ref.</th><th>Placa</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (g of guides(); track g.id) {
+              <tr>
+                <td>{{ g.number }}</td>
+                <td>{{ g.recipientName }}</td>
+                <td>{{ g.destinationAddress }}</td>
+                <td>{{ g.reference }}</td>
+                <td>{{ g.vehiclePlate }}</td>
+                <td><span class="badge" [class.del]="g.status === 'Cancelled'">{{ g.status }}</span></td>
+                <td>
+                  @if (g.status === 'Issued') {
+                    <button (click)="dispatchGuide(g)">Despachar</button>
+                    <button class="btn-del" (click)="cancelGuide(g)">Anular</button>
+                  }
+                  @if (g.status === 'InTransit') {
+                    <button class="btn-ok" (click)="deliverGuide(g)">Entregar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
       @if (tab() === 'Transferencias') {
         <form class="inline-form" (ngSubmit)="createTransfer()">
           <select [(ngModel)]="newTransfer.fromWarehouseId" name="tfrom" required>
@@ -149,10 +240,10 @@ interface WarehouseTransfer {
                 <td>
                   @if (t.status === 'Draft') {
                     <button (click)="dispatchTransfer(t)">Despachar</button>
-                    <button class="cancel" (click)="cancelTransfer(t)">Anular</button>
+                    <button class="btn-del" (click)="cancelTransfer(t)">Anular</button>
                   }
                   @if (t.status === 'InTransit') {
-                    <button class="recv" (click)="receiveTransfer(t)">Recibir</button>
+                    <button class="btn-ok" (click)="receiveTransfer(t)">Recibir</button>
                   }
                 </td>
               </tr>
@@ -215,36 +306,29 @@ interface WarehouseTransfer {
       }
     </section>
   `,
-  styles: `
-    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-    .tabs button { padding: 0.5rem 1rem; border: 1px solid #cbd5e1; background: #fff; border-radius: 0.4rem; cursor: pointer; }
-    .tabs button.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-    .inline-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
-    input, select { padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; }
-    table { width: 100%; border-collapse: collapse; background: #fff; }
-    th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
-    .badge { background: #e0e7ff; color: #3730a3; padding: 0.15rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; }
-    .recv { background: #059669; color: #fff; border: none; padding: 0.35rem 0.6rem; border-radius: 0.3rem; cursor: pointer; margin-left: 0.4rem; }
-    .cancel { background: #dc2626; color: #fff; border: none; padding: 0.35rem 0.6rem; border-radius: 0.3rem; cursor: pointer; margin-left: 0.4rem; }
-    button[type='submit'] { background: #3b82f6; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 0.35rem; cursor: pointer; }
-  `,
+  // Estilos compartidos en styles.scss global
 })
 export class Logistics implements OnInit {
   private readonly http = inject(HttpClient);
 
-  protected readonly tabs = ['Productos', 'Almacenes y Stock', 'Compras', 'Transferencias', 'Producción'];
+  protected readonly tabs = ['Productos', 'Almacenes y Stock', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Producción'];
   protected readonly tab = signal('Productos');
   protected readonly products = signal<Product[]>([]);
   protected readonly warehouses = signal<Warehouse[]>([]);
   protected readonly stock = signal<StockItem[]>([]);
   protected readonly purchaseOrders = signal<PurchaseOrder[]>([]);
+  protected readonly suppliers = signal<Supplier[]>([]);
   protected readonly transfers = signal<WarehouseTransfer[]>([]);
+  protected readonly guides = signal<DispatchGuide[]>([]);
+  protected newGuide = { warehouseId: '', recipientName: '', recipientTaxId: '', destinationAddress: '',
+    productId: '', quantity: 1, vehiclePlate: '', reference: '' };
   protected newTransfer = { fromWarehouseId: '', toWarehouseId: '', productId: '', quantity: 1 };
   protected receiveWarehouse: Record<string, string> = {};
 
   protected newProduct = { sku: '', name: '', unitPrice: 0 };
   protected newWarehouse = { name: '', address: '' };
-  protected newPO = { supplier: '', productId: '', quantity: 1, price: 0 };
+  protected newPO = { supplierId: '', productId: '', quantity: 1, price: 0 };
+  protected newSupplier = { name: '', taxId: '', contactName: '', phone: '', email: '', currency: 'PEN' };
 
   ngOnInit(): void {
     this.loadAll();
@@ -259,7 +343,9 @@ export class Logistics implements OnInit {
     this.http.get<Warehouse[]>('/logistics/api/warehouses').subscribe((x) => this.warehouses.set(x));
     this.http.get<StockItem[]>('/logistics/api/stock').subscribe((x) => this.stock.set(x));
     this.http.get<PurchaseOrder[]>('/logistics/api/purchaseorders').subscribe((x) => this.purchaseOrders.set(x));
+    this.http.get<Supplier[]>('/logistics/api/suppliers').subscribe((x) => this.suppliers.set(x));
     this.http.get<WarehouseTransfer[]>('/logistics/api/transfers').subscribe((x) => this.transfers.set(x));
+    this.http.get<DispatchGuide[]>('/logistics/api/dispatchguides').subscribe((x) => this.guides.set(x));
   }
 
   protected warehouseName(id: string): string {
@@ -314,13 +400,58 @@ export class Logistics implements OnInit {
     if (!this.newPO.productId) return;
     this.http
       .post<PurchaseOrder>('/logistics/api/purchaseorders', {
-        supplierName: this.newPO.supplier,
+        supplierId: this.newPO.supplierId,
         lines: [{ productId: this.newPO.productId, quantity: this.newPO.quantity, unitPrice: this.newPO.price }],
       })
       .subscribe((po) => {
         this.purchaseOrders.update((l) => [po, ...l]);
-        this.newPO = { supplier: '', productId: '', quantity: 1, price: 0 };
+        this.newPO = { supplierId: '', productId: '', quantity: 1, price: 0 };
       });
+  }
+
+  protected createSupplier(): void {
+    this.http.post<Supplier>('/logistics/api/suppliers', this.newSupplier).subscribe((s) => {
+      this.suppliers.update((l) => [...l, s]);
+      this.newSupplier = { name: '', taxId: '', contactName: '', phone: '', email: '', currency: 'PEN' };
+    });
+  }
+
+  protected createGuide(): void {
+    const g = this.newGuide;
+    this.http
+      .post<DispatchGuide>('/logistics/api/dispatchguides', {
+        warehouseId: g.warehouseId,
+        recipientName: g.recipientName,
+        recipientTaxId: g.recipientTaxId,
+        destinationAddress: g.destinationAddress,
+        vehiclePlate: g.vehiclePlate || null,
+        reference: g.reference || null,
+        lines: [{ productId: g.productId, quantity: g.quantity }],
+      })
+      .subscribe({
+        next: (x) => {
+          this.guides.update((l) => [x, ...l]);
+          this.newGuide = { warehouseId: '', recipientName: '', recipientTaxId: '', destinationAddress: '',
+            productId: '', quantity: 1, vehiclePlate: '', reference: '' };
+        },
+        error: (e) => alert(e.error?.error ?? 'Error al emitir guía'),
+      });
+  }
+
+  protected dispatchGuide(g: DispatchGuide): void {
+    this.http.post(`/logistics/api/dispatchguides/${g.id}/dispatch`, {})
+      .subscribe({ next: () => this.loadAll(), error: (e) => alert(e.error?.error ?? 'Error') });
+  }
+
+  protected deliverGuide(g: DispatchGuide): void {
+    this.http.post(`/logistics/api/dispatchguides/${g.id}/deliver`, {})
+      .subscribe({ next: () => this.loadAll(), error: (e) => alert(e.error?.error ?? 'Error') });
+  }
+
+  protected cancelGuide(g: DispatchGuide): void {
+    if (!confirm(`Anular guía ${g.number}?`)) return;
+    this.http.post(`/logistics/api/dispatchguides/${g.id}/cancel`, {})
+      .subscribe({ next: () => this.loadAll(), error: (e) => alert(e.error?.error ?? 'Error') });
   }
 
   protected productName(id: string): string {

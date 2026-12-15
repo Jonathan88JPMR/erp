@@ -34,6 +34,40 @@ interface AccountingPeriod {
   closedAtUtc?: string;
   closedBy?: string;
 }
+interface Account {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  parentId?: string;
+  isPostable: boolean;
+}
+interface CostCenter {
+  id: string;
+  code: string;
+  name: string;
+  parentId?: string;
+  isActive: boolean;
+}
+interface TrialBalanceRow {
+  accountCode: string;
+  accountName: string;
+  debit: number;
+  credit: number;
+  balance: number;
+}
+interface TrialBalance {
+  rows: TrialBalanceRow[];
+  totalDebit: number;
+  totalCredit: number;
+}
+interface LedgerLine {
+  number: string;
+  entryDate: string;
+  description: string;
+  debit: number;
+  credit: number;
+}
 
 @Component({
   selector: 'app-accounting',
@@ -125,27 +159,123 @@ interface AccountingPeriod {
           </tbody>
         </table>
       }
+
+      @if (tab() === 'Plan de Cuentas') {
+        <form class="inline-form" (ngSubmit)="createAccount()">
+          <input [(ngModel)]="newAccount.code" name="acode" placeholder="Código" required />
+          <input [(ngModel)]="newAccount.name" name="aname" placeholder="Nombre" required />
+          <select [(ngModel)]="newAccount.type" name="atype">
+            <option>Activo</option><option>Pasivo</option><option>Patrimonio</option>
+            <option>Ingreso</option><option>Gasto</option>
+          </select>
+          <label class="hint"><input type="checkbox" [(ngModel)]="newAccount.isPostable" name="apost" /> Imputable</label>
+          <button type="submit">Agregar cuenta</button>
+        </form>
+        <table>
+          <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Imputable</th></tr></thead>
+          <tbody>
+            @for (a of accounts(); track a.id) {
+              <tr>
+                <td>{{ a.code }}</td>
+                <td>{{ a.name }}</td>
+                <td><span class="badge">{{ a.type || '—' }}</span></td>
+                <td>{{ a.isPostable ? 'Sí' : 'No' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Centros de Costo') {
+        <form class="inline-form" (ngSubmit)="createCostCenter()">
+          <input [(ngModel)]="newCc.code" name="ccode" placeholder="Código" required />
+          <input [(ngModel)]="newCc.name" name="cname" placeholder="Nombre" required />
+          <button type="submit">Agregar centro</button>
+        </form>
+        <table>
+          <thead><tr><th>Código</th><th>Nombre</th><th>Activo</th></tr></thead>
+          <tbody>
+            @for (c of costCenters(); track c.id) {
+              <tr>
+                <td>{{ c.code }}</td>
+                <td>{{ c.name }}</td>
+                <td>{{ c.isActive ? 'Sí' : 'No' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Reportes') {
+        <div class="inline-form">
+          <button (click)="loadTrialBalance()">Balance de comprobación</button>
+          <a href="/accounting/api/reports/trial-balance?format=csv"><button type="button">Exportar CSV</button></a>
+          <input [(ngModel)]="ledgerAccount" name="ledger" placeholder="Cuenta (p.ej. 101)" />
+          <button (click)="loadLedger()">Libro mayor</button>
+        </div>
+
+        @if (trial(); as tb) {
+          <h3>Balance de comprobación</h3>
+          <table>
+            <thead><tr><th>Cuenta</th><th>Nombre</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
+            <tbody>
+              @for (r of tb.rows; track r.accountCode) {
+                <tr>
+                  <td>{{ r.accountCode }}</td>
+                  <td>{{ r.accountName }}</td>
+                  <td class="num">{{ r.debit | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.credit | number: '1.2-2' }}</td>
+                  <td class="num">{{ r.balance | number: '1.2-2' }}</td>
+                </tr>
+              }
+              <tr>
+                <td colspan="2"><strong>TOTALES</strong></td>
+                <td class="num"><strong>{{ tb.totalDebit | number: '1.2-2' }}</strong></td>
+                <td class="num"><strong>{{ tb.totalCredit | number: '1.2-2' }}</strong></td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+        }
+
+        @if (ledger().length > 0) {
+          <h3>Libro mayor — cuenta {{ ledgerAccount }}</h3>
+          <table>
+            <thead><tr><th>Asiento</th><th>Fecha</th><th>Descripción</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
+            <tbody>
+              @for (l of ledger(); track l.number) {
+                <tr>
+                  <td>{{ l.number }}</td>
+                  <td>{{ l.entryDate | date: 'dd/MM/yyyy' }}</td>
+                  <td>{{ l.description }}</td>
+                  <td class="num">{{ l.debit | number: '1.2-2' }}</td>
+                  <td class="num">{{ l.credit | number: '1.2-2' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      }
     </section>
   `,
-  styles: `
-    .inline-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
-    input { padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; }
-    table { width: 100%; border-collapse: collapse; background: #fff; }
-    th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
-    .badge { background: #e0e7ff; color: #3730a3; padding: 0.15rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; }
-    button { border: 1px solid #cbd5e1; background: #fff; border-radius: 0.3rem; cursor: pointer; padding: 0.35rem 0.7rem; }
-    button[type='submit'] { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-  `,
+  // Estilos compartidos en styles.scss global (.module-page, .tabs, .badge, .btn-*)
 })
 export class Accounting implements OnInit {
   private readonly http = inject(HttpClient);
-  readonly tabs = ['Asientos', 'Períodos', 'Activos Fijos'];
+  readonly tabs = ['Asientos', 'Plan de Cuentas', 'Centros de Costo', 'Períodos', 'Activos Fijos', 'Reportes'];
   readonly tab = signal('Asientos');
   readonly entries = signal<JournalEntry[]>([]);
   readonly assets = signal<FixedAsset[]>([]);
   readonly periods = signal<AccountingPeriod[]>([]);
+  readonly accounts = signal<Account[]>([]);
+  readonly costCenters = signal<CostCenter[]>([]);
+  readonly trial = signal<TrialBalance | null>(null);
+  readonly ledger = signal<LedgerLine[]>([]);
+  ledgerAccount = '101';
   periodToClose = '';
   newAsset = { code: '', name: '', category: 'General', cost: 0, usefulLifeMonths: 60, acquisitionDate: '' };
+  newAccount = { code: '', name: '', type: 'Activo', isPostable: true };
+  newCc = { code: '', name: '' };
   period = '';
 
   ngOnInit(): void {
@@ -157,6 +287,31 @@ export class Accounting implements OnInit {
     this.http.get<JournalEntry[]>('/accounting/api/journalentries').subscribe((e) => this.entries.set(e));
     this.http.get<FixedAsset[]>('/accounting/api/fixedassets').subscribe((a) => this.assets.set(a));
     this.http.get<AccountingPeriod[]>('/accounting/api/periods').subscribe((p) => this.periods.set(p));
+    this.http.get<Account[]>('/accounting/api/accounts').subscribe((a) => this.accounts.set(a));
+    this.http.get<CostCenter[]>('/accounting/api/costcenters').subscribe((c) => this.costCenters.set(c));
+  }
+
+  createAccount(): void {
+    this.http.post<Account>('/accounting/api/accounts', this.newAccount).subscribe((a) => {
+      this.accounts.update((l) => [...l, a].sort((x, y) => x.code.localeCompare(y.code)));
+      this.newAccount = { code: '', name: '', type: 'Activo', isPostable: true };
+    });
+  }
+
+  createCostCenter(): void {
+    this.http.post<CostCenter>('/accounting/api/costcenters', this.newCc).subscribe((c) => {
+      this.costCenters.update((l) => [...l, c]);
+      this.newCc = { code: '', name: '' };
+    });
+  }
+
+  loadTrialBalance(): void {
+    this.http.get<TrialBalance>('/accounting/api/reports/trial-balance').subscribe((t) => this.trial.set(t));
+  }
+
+  loadLedger(): void {
+    this.http.get<{ lines: LedgerLine[] }>(`/accounting/api/reports/ledger/${this.ledgerAccount}`)
+      .subscribe((r) => this.ledger.set(r.lines));
   }
 
   closePeriod(): void {

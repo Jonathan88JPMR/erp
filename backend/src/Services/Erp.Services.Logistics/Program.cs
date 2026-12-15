@@ -20,6 +20,8 @@ builder.Services.AddScoped<CostingService>();
 var app = builder.Build();
 
 await app.UseErpDatabaseAsync<LogisticsDbContext>();
+await LogisticsSeeder.SeedAsync(
+    app.Services.CreateScope().ServiceProvider.GetRequiredService<LogisticsDbContext>());
 
 app.UseAuthentication();
 app.UseErpTenancy();

@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 
@@ -36,6 +36,15 @@ interface Opportunity {
   customer?: { name: string };
   property?: { title: string };
 }
+interface Reservation {
+  id: string;
+  propertyId: string;
+  property?: { title: string };
+  customerId: string;
+  customerName: string;
+  expiresAtUtc: string;
+  status: string;
+}
 interface WaConversation {
   id: string; customerId: string; phoneNumber: string; instanceName: string;
   status: string; assignedAgentId?: string;
@@ -46,7 +55,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
 
 @Component({
   selector: 'app-crm',
-  imports: [FormsModule, DecimalPipe],
+  imports: [FormsModule, DecimalPipe, DatePipe],
   template: `
     <section class="module-page">
       <h2>CRM Inmobiliario</h2>
@@ -124,7 +133,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
                   @if (stage !== 'Won' && stage !== 'Lost') {
                     <div class="actions">
                       <button (click)="moveStage(o, stage, +1)">▶</button>
-                      <button class="won" (click)="setStage(o, 'Won')">Ganada</button>
+                      <button class="btn-ok" (click)="setStage(o, 'Won')">Ganada</button>
                     </div>
                   }
                 </div>
@@ -195,7 +204,44 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
                   <input class="wa-input" [(ngModel)]="agentInput[c.id]" [name]="'agent' + c.id" placeholder="Id agente" />
                   <button (click)="assignConversation(c)">Asignar</button>
                   @if (c.status !== 'Closed') {
-                    <button class="close-conv" (click)="closeConversation(c)">Cerrar</button>
+                    <button class="btn-del" (click)="closeConversation(c)">Cerrar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Reservas') {
+        <form class="inline-form" (ngSubmit)="createReservation()">
+          <select [(ngModel)]="newReservation.propertyId" name="rprop" required>
+            <option value="">— propiedad —</option>
+            @for (p of properties(); track p.id) {
+              <option [value]="p.id" [disabled]="p.status !== 'Available'">{{ p.code }} · {{ p.title }} ({{ p.status }})</option>
+            }
+          </select>
+          <select [(ngModel)]="newReservation.customerId" name="rcust" required>
+            <option value="">— cliente —</option>
+            @for (c of customers(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newReservation.daysValid" name="rdays" type="number" min="1" placeholder="Días" style="width:80px" />
+          <button type="submit">Reservar</button>
+        </form>
+        <table>
+          <thead><tr><th>Propiedad</th><th>Cliente</th><th>Vence</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (r of reservations(); track r.id) {
+              <tr>
+                <td>{{ r.property?.title ?? '—' }}</td>
+                <td>{{ r.customerName }}</td>
+                <td>{{ r.expiresAtUtc | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td><span class="badge" [class.del]="r.status === 'Cancelled'">{{ r.status }}</span></td>
+                <td>
+                  @if (r.status === 'Active') {
+                    <button class="btn-del" (click)="cancelReservation(r)">Cancelar</button>
                   }
                 </td>
               </tr>
@@ -205,15 +251,8 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
       }
     </section>
   `,
+  // Estilos compartidos en styles.scss global; aquí solo los del board y WhatsApp
   styles: `
-    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
-    .tabs button { padding: 0.5rem 1rem; border: 1px solid #cbd5e1; background: #fff; border-radius: 0.4rem; cursor: pointer; }
-    .tabs button.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-    .inline-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
-    input, select { padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; }
-    table { width: 100%; border-collapse: collapse; background: #fff; }
-    th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
-    .badge { background: #e0e7ff; color: #3730a3; padding: 0.15rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; }
     .wa { background: #25d366; color: #fff; border: none; padding: 0.4rem 0.7rem; border-radius: 0.35rem; cursor: pointer; }
     .wa-input { width: 180px; margin-right: 0.4rem; }
     .board { display: flex; gap: 0.75rem; overflow-x: auto; }
@@ -224,15 +263,12 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
     .card em { color: #059669; font-style: normal; font-weight: 600; }
     .actions { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
     .actions button { border: 1px solid #cbd5e1; background: #fff; border-radius: 0.3rem; cursor: pointer; padding: 0.2rem 0.5rem; font-size: 0.8rem; }
-    .actions .won { background: #059669; color: #fff; border-color: #059669; }
-    .close-conv { background: #dc2626; color: #fff; border: none; padding: 0.35rem 0.6rem; border-radius: 0.3rem; cursor: pointer; margin-left: 0.4rem; }
-    button[type='submit'] { background: #3b82f6; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 0.35rem; cursor: pointer; }
   `,
 })
 export class Crm implements OnInit {
   private readonly http = inject(HttpClient);
 
-  protected readonly tabs = ['Clientes', 'Propiedades', 'Pipeline', 'Alquileres', 'Conversaciones'];
+  protected readonly tabs = ['Clientes', 'Propiedades', 'Pipeline', 'Alquileres', 'Reservas', 'Conversaciones'];
   protected readonly tab = signal('Clientes');
   protected readonly stages = STAGES;
   protected readonly customers = signal<Customer[]>([]);
@@ -240,8 +276,10 @@ export class Crm implements OnInit {
   protected readonly opportunities = signal<Opportunity[]>([]);
   protected readonly rentals = signal<Rental[]>([]);
   protected readonly conversations = signal<WaConversation[]>([]);
+  protected readonly reservations = signal<Reservation[]>([]);
   protected agentInput: Record<string, string> = {};
   protected newRental = { propertyId: '', customerId: '', startDate: '', endDate: '', monthlyRent: 0 };
+  protected newReservation = { propertyId: '', customerId: '', daysValid: 3 };
   protected waText = '';
 
   protected newCustomer = { name: '', phone: '', email: '' };
@@ -281,6 +319,25 @@ export class Crm implements OnInit {
 
   protected loadRentals(): void {
     this.http.get<Rental[]>('/crm/api/rentals').subscribe((r) => this.rentals.set(r));
+    this.http.get<Reservation[]>('/crm/api/reservations').subscribe((r) => this.reservations.set(r));
+  }
+
+  protected createReservation(): void {
+    this.http.post<Reservation>('/crm/api/reservations', this.newReservation).subscribe({
+      next: () => {
+        this.newReservation = { propertyId: '', customerId: '', daysValid: 3 };
+        this.loadRentals();
+        this.loadAll();
+      },
+      error: (e) => alert(e.error?.error ?? 'Error al reservar'),
+    });
+  }
+
+  protected cancelReservation(r: Reservation): void {
+    this.http.post(`/crm/api/reservations/${r.id}/cancel`, {}).subscribe(() => {
+      this.loadRentals();
+      this.loadAll();
+    });
   }
 
   protected createRental(): void {

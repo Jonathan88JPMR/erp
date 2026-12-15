@@ -19,6 +19,13 @@ interface ProjectSummary {
 interface Project {
   id: string; code: string; name: string; budget: number; status: string;
 }
+interface Budget {
+  id: string; name: string; year: number; totalAmount: number;
+  executedAmount: number; status: string;
+}
+interface ExchangeRate {
+  id: string; fromCurrency: string; toCurrency: string; rate: number; date: string;
+}
 
 @Component({
   selector: 'app-finance',
@@ -111,19 +118,80 @@ interface Project {
           </tbody>
         </table>
       }
+
+      @if (tab() === 'Presupuestos') {
+        <form class="inline-form" (ngSubmit)="createBudget()">
+          <input [(ngModel)]="newBudget.name" name="bname" placeholder="Nombre (p.ej. Marketing)" required />
+          <input [(ngModel)]="newBudget.year" name="byear" type="number" min="2020" placeholder="Año" required />
+          <input [(ngModel)]="newBudget.totalAmount" name="bamt" type="number" step="0.01" placeholder="Monto" required />
+          <button type="submit">Crear presupuesto</button>
+        </form>
+        <table>
+          <thead><tr><th>Nombre</th><th>Año</th><th class="num">Asignado</th><th class="num">Ejecutado</th><th class="num">Disponible</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (b of budgets(); track b.id) {
+              <tr>
+                <td>{{ b.name }}</td>
+                <td>{{ b.year }}</td>
+                <td class="num">{{ b.totalAmount | number: '1.2-2' }}</td>
+                <td class="num">{{ b.executedAmount | number: '1.2-2' }}</td>
+                <td class="num">{{ b.totalAmount - b.executedAmount | number: '1.2-2' }}</td>
+                <td><span class="badge">{{ b.status }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Tipos de Cambio') {
+        <form class="inline-form" (ngSubmit)="createRate()">
+          <input [(ngModel)]="newRate.fromCurrency" name="from" placeholder="De (USD)" required maxlength="3" style="width:90px" />
+          <input [(ngModel)]="newRate.toCurrency" name="to" placeholder="A (PEN)" required maxlength="3" style="width:90px" />
+          <input [(ngModel)]="newRate.rate" name="rate" type="number" step="0.0001" placeholder="Tasa" required />
+          <button type="submit">Registrar tasa</button>
+        </form>
+        <form class="inline-form" (ngSubmit)="convert()">
+          <input [(ngModel)]="conv.amount" name="camt" type="number" step="0.01" placeholder="Monto" required />
+          <input [(ngModel)]="conv.from" name="cfrom" placeholder="De" maxlength="3" style="width:70px" />
+          <input [(ngModel)]="conv.to" name="cto" placeholder="A" maxlength="3" style="width:70px" />
+          <button type="submit">Convertir</button>
+          @if (convResult !== null) {
+            <span class="badge ok">= {{ convResult | number: '1.2-2' }} {{ conv.to.toUpperCase() }}</span>
+          }
+        </form>
+        <table>
+          <thead><tr><th>De</th><th>A</th><th class="num">Tasa</th><th>Fecha</th></tr></thead>
+          <tbody>
+            @for (r of rates(); track r.id) {
+              <tr>
+                <td>{{ r.fromCurrency }}</td>
+                <td>{{ r.toCurrency }}</td>
+                <td class="num">{{ r.rate | number: '1.4-4' }}</td>
+                <td>{{ r.date | date: 'dd/MM/yyyy' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
     </section>
   `,
 })
 export class Finance implements OnInit {
   private readonly http = inject(HttpClient);
-  readonly tabs = ['Cuentas por Cobrar', 'Cuentas por Pagar', 'Proyectos'];
+  readonly tabs = ['Cuentas por Cobrar', 'Cuentas por Pagar', 'Proyectos', 'Presupuestos', 'Tipos de Cambio'];
   readonly tab = signal('Cuentas por Cobrar');
   readonly receivables = signal<Receivable[]>([]);
   readonly payables = signal<Payable[]>([]);
   readonly aging = signal<AgingBucket[]>([]);
   readonly projectSummary = signal<ProjectSummary[]>([]);
+  readonly budgets = signal<Budget[]>([]);
+  readonly rates = signal<ExchangeRate[]>([]);
   newCx = { description: '', customerName: '', amount: 0, currency: 'PEN', dueDate: '' };
   newProject = { code: '', name: '', budget: 0, currency: 'PEN' };
+  newBudget = { name: '', year: new Date().getFullYear(), totalAmount: 0 };
+  newRate = { fromCurrency: 'USD', toCurrency: 'PEN', rate: 0 };
+  conv = { amount: 0, from: 'USD', to: 'PEN' };
+  convResult: number | null = null;
 
   ngOnInit(): void {
     this.load();
@@ -134,6 +202,32 @@ export class Finance implements OnInit {
     this.http.get<Payable[]>('/finance/api/payables').subscribe((p) => this.payables.set(p));
     this.http.get<AgingBucket[]>('/finance/api/receivables/aging').subscribe((a) => this.aging.set(a));
     this.http.get<ProjectSummary[]>('/finance/api/projects/summary').subscribe((s) => this.projectSummary.set(s));
+    this.http.get<Budget[]>('/finance/api/budgets').subscribe((b) => this.budgets.set(b));
+    this.http.get<ExchangeRate[]>('/finance/api/exchangerates').subscribe((r) => this.rates.set(r));
+  }
+
+  createBudget(): void {
+    this.http.post<Budget>('/finance/api/budgets', this.newBudget).subscribe(() => {
+      this.newBudget = { name: '', year: new Date().getFullYear(), totalAmount: 0 };
+      this.load();
+    });
+  }
+
+  createRate(): void {
+    this.http.post<ExchangeRate>('/finance/api/exchangerates', {
+      ...this.newRate,
+      fromCurrency: this.newRate.fromCurrency.toUpperCase(),
+      toCurrency: this.newRate.toCurrency.toUpperCase(),
+    }).subscribe(() => {
+      this.newRate = { fromCurrency: 'USD', toCurrency: 'PEN', rate: 0 };
+      this.load();
+    });
+  }
+
+  convert(): void {
+    const q = `amount=${this.conv.amount}&from=${this.conv.from}&to=${this.conv.to}`;
+    this.http.get<{ converted: number }>(`/finance/api/exchangerates/convert?${q}`)
+      .subscribe((r) => (this.convResult = r.converted));
   }
 
   createReceivable(): void {

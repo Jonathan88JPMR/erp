@@ -2,8 +2,10 @@
 
 ## 1. Identity (`Erp.Services.Identity`)
 
-- Login, MFA opcional, refresh tokens, recuperación de contraseña.
-- Usuarios, roles, permisos granulares por módulo (`modulo.entidad.accion`).
+- Login, refresh tokens rotatorios, recuperación de contraseña.
+- Usuarios, roles, permisos granulares por módulo (`modulo.entidad.accion`);
+  administración completa vía `UsersController`/`RolesController` (crear,
+  activar/desactivar, reset de contraseña, asignar roles, permisos por rol).
 - Asignación usuario↔empresas (un usuario puede operar N empresas).
 - Agregados: `User`, `Role`, `Permission`, `UserTenantAccess`.
 
@@ -80,7 +82,8 @@
 - Auditoría centralizada (consume `EntityChangedAudit` de todos los servicios).
 - Parámetros globales, integraciones externas (SUNAT/OSE si aplica), jobs.
 - Salud del sistema, logs, notificaciones in-app (consume `NotificationRequested`
-  de cualquier servicio; dirigidas o broadcast).
+  de cualquier servicio; dirigidas o broadcast) con reenvío por email vía SMTP
+  (`Smtp:*`; Mailpit en docker-compose para desarrollo, UI en `:8025`).
 - Agregados: `AuditLog`, `IntegrationEndpoint`, `ScheduledJob`, `Notification`.
 
 ## Matriz de interacción típica (venta inmobiliaria)

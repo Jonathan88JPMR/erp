@@ -20,6 +20,8 @@ builder.Services.AddHostedService<DepreciationJob>();
 var app = builder.Build();
 
 await app.UseErpDatabaseAsync<AccountingDbContext>();
+await AccountingSeeder.SeedAsync(
+    app.Services.CreateScope().ServiceProvider.GetRequiredService<AccountingDbContext>());
 
 app.UseAuthentication();
 app.UseErpTenancy();

@@ -11,8 +11,13 @@ namespace Erp.Services.Systems.Controllers;
 public class NotificationsController : ControllerBase
 {
     private readonly SystemsDbContext _db;
+    private readonly EmailSender _email;
 
-    public NotificationsController(SystemsDbContext db) => _db = db;
+    public NotificationsController(SystemsDbContext db, EmailSender email)
+    {
+        _db = db;
+        _email = email;
+    }
 
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] bool? unreadOnly, CancellationToken ct)
@@ -28,6 +33,7 @@ public class NotificationsController : ControllerBase
     {
         _db.Notifications.Add(notification);
         await _db.SaveChangesAsync(ct);
+        await _email.SendAsync($"[ERP] {notification.Title}", notification.Message, ct: ct);
         return CreatedAtAction(nameof(GetAll), new { id = notification.Id }, notification);
     }
 

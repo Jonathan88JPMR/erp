@@ -49,6 +49,8 @@ public class StockMovement : TenantEntity
 public class PurchaseOrder : TenantEntity
 {
     public string Number { get; set; } = string.Empty;
+    public Guid? SupplierId { get; set; }
+    public Supplier? Supplier { get; set; }
     public string SupplierName { get; set; } = string.Empty;
     public string Status { get; private set; } = "Draft"; // Draft, PendingApproval, Ordered, Received, Rejected, Cancelled
     public DateTime OrderDate { get; set; } = DateTime.UtcNow;

@@ -22,6 +22,9 @@ public class LogisticsDbContext : ErpDbContext
     public DbSet<InventoryLayer> InventoryLayers => Set<InventoryLayer>();
     public DbSet<WarehouseTransfer> WarehouseTransfers => Set<WarehouseTransfer>();
     public DbSet<WarehouseTransferLine> WarehouseTransferLines => Set<WarehouseTransferLine>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<DispatchGuide> DispatchGuides => Set<DispatchGuide>();
+    public DbSet<DispatchGuideLine> DispatchGuideLines => Set<DispatchGuideLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

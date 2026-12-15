@@ -16,6 +16,8 @@ builder.Services.AddErpOutbox<TreasuryDbContext>();
 var app = builder.Build();
 
 await app.UseErpDatabaseAsync<TreasuryDbContext>();
+await TreasurySeeder.SeedAsync(
+    app.Services.CreateScope().ServiceProvider.GetRequiredService<TreasuryDbContext>());
 
 app.UseAuthentication();
 app.UseErpTenancy();

@@ -12,6 +12,7 @@ namespace Erp.Services.Systems.Application;
 /// </summary>
 public class NotificationRequestedConsumer(
     SystemsDbContext db,
+    EmailSender email,
     ILogger<NotificationRequestedConsumer> logger) : IConsumer<NotificationRequested>
 {
     public async Task Consume(ConsumeContext<NotificationRequested> context)
@@ -27,6 +28,11 @@ public class NotificationRequestedConsumer(
             TargetUserId = msg.TargetUserId
         });
         await db.SaveChangesAsync();
+
+        await email.SendAsync(
+            $"[ERP] {msg.Title}",
+            $"{msg.Message}\n\nDirigida a: {msg.TargetUserId ?? "todos los usuarios de la empresa"}",
+            ct: context.CancellationToken);
 
         logger.LogInformation("Notificación '{Title}' creada para {User} en tenant {Tenant}",
             msg.Title, msg.TargetUserId ?? "broadcast", msg.TenantId);

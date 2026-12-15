@@ -23,7 +23,7 @@ public class PurchaseOrdersController : ControllerBase
         _costing = costing;
     }
 
-    public record CreatePORequest(string SupplierName, string? Currency,
+    public record CreatePORequest(Guid? SupplierId, string? SupplierName, string? Currency,
         List<POLineRequest> Lines);
     public record POLineRequest(Guid ProductId, decimal Quantity, decimal UnitPrice);
     public record ReceiveRequest(Guid WarehouseId);
@@ -50,7 +50,8 @@ public class PurchaseOrdersController : ControllerBase
         var po = new PurchaseOrder
         {
             Number = $"OC-{(count + 1):D6}",
-            SupplierName = request.SupplierName,
+            SupplierId = request.SupplierId,
+            SupplierName = request.SupplierName ?? string.Empty,
             Currency = request.Currency ?? "PEN",
             Lines = request.Lines.Select(l => new PurchaseOrderLine
             {
@@ -59,6 +60,13 @@ public class PurchaseOrdersController : ControllerBase
                 UnitPrice = l.UnitPrice
             }).ToList()
         };
+        if (request.SupplierId is { } sid)
+        {
+            var supplier = await _db.Suppliers.FindAsync([sid], ct);
+            if (supplier is null) return BadRequest(new { error = "Proveedor no encontrado" });
+            po.SupplierName = supplier.Name;
+            if (request.Currency is null) po.Currency = supplier.Currency;
+        }
         _db.PurchaseOrders.Add(po);
         await _db.SaveChangesAsync(ct);
         return CreatedAtAction(nameof(GetById), new { id = po.Id }, po);

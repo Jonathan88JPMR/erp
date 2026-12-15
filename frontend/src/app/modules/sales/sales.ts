@@ -42,6 +42,19 @@ interface TaxRule {
   name: string;
   rate: number;
 }
+interface Product {
+  id: string;
+  sku: string;
+  name: string;
+  unitPrice: number;
+}
+interface PosLine {
+  productId?: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  taxCode: string;
+}
 
 @Component({
   selector: 'app-sales',
@@ -139,7 +152,14 @@ interface TaxRule {
                     <button (click)="issue(i)">Emitir</button>
                   }
                   @if (i.status === 'Issued') {
-                    <button (click)="voidInvoice(i)">Anular</button>
+                    <button (click)="printInvoice(i)">Imprimir</button>
+                    @if (i.documentType !== 'NotaCredito') {
+                      <button (click)="creditNote(i)">N. Crédito</button>
+                    }
+                    <button class="btn-del" (click)="voidInvoice(i)">Anular</button>
+                  }
+                  @if (i.status === 'Void') {
+                    <button (click)="printInvoice(i)">Imprimir</button>
                   }
                 </td>
               </tr>
@@ -147,28 +167,126 @@ interface TaxRule {
           </tbody>
         </table>
       }
+
+      @if (tab() === 'POS') {
+        <form class="inline-form" (ngSubmit)="addPosLine()">
+          <select [(ngModel)]="posProductId" name="pprod" (change)="posProductChanged()">
+            <option value="">— producto —</option>
+            @for (p of products(); track p.id) {
+              <option [value]="p.id">{{ p.sku }} · {{ p.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="posLine.description" name="pdesc" placeholder="Descripción" required />
+          <input [(ngModel)]="posLine.quantity" name="pqty" type="number" min="1" step="1" placeholder="Cant." style="width:80px" required />
+          <input [(ngModel)]="posLine.unitPrice" name="pprice" type="number" min="0" step="0.01" placeholder="Precio" style="width:110px" required />
+          <select [(ngModel)]="posLine.taxCode" name="ptax">
+            @for (t of taxes(); track t.code) {
+              <option [value]="t.code">{{ t.name }}</option>
+            }
+          </select>
+          <button type="submit">Agregar</button>
+        </form>
+
+        @if (posLines().length > 0) {
+          <table>
+            <thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">P. Unit.</th><th class="num">Total</th><th></th></tr></thead>
+            <tbody>
+              @for (l of posLines(); track l.description; let ix = $index) {
+                <tr>
+                  <td>{{ l.description }}</td>
+                  <td class="num">{{ l.quantity }}</td>
+                  <td class="num">{{ l.unitPrice | number: '1.2-2' }}</td>
+                  <td class="num">{{ l.quantity * l.unitPrice | number: '1.2-2' }}</td>
+                  <td><button class="btn-del" (click)="removePosLine(ix)">Quitar</button></td>
+                </tr>
+              }
+              <tr>
+                <td colspan="3"><strong>Total</strong></td>
+                <td class="num"><strong>{{ posTotal() | number: '1.2-2' }}</strong></td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <form class="inline-form" (ngSubmit)="checkout()">
+            <input [(ngModel)]="posCustomer" name="pcust" placeholder="Cliente (opcional)" />
+            <select [(ngModel)]="posDocType" name="pdoc">
+              <option>Boleta</option>
+              <option>Factura</option>
+            </select>
+            <button type="submit">Cobrar y emitir</button>
+          </form>
+        }
+      }
     </section>
   `,
 })
 export class Sales implements OnInit {
   private readonly http = inject(HttpClient);
-  readonly tabs = ['Cotizaciones', 'Pedidos', 'Comprobantes'];
+  readonly tabs = ['Cotizaciones', 'Pedidos', 'Comprobantes', 'POS'];
   readonly tab = signal('Cotizaciones');
   readonly quotes = signal<Quote[]>([]);
   readonly orders = signal<SalesOrder[]>([]);
   readonly invoices = signal<Invoice[]>([]);
   readonly taxes = signal<TaxRule[]>([]);
+  readonly products = signal<Product[]>([]);
+  readonly posLines = signal<PosLine[]>([]);
+  posProductId = '';
+  posLine: PosLine = { description: '', quantity: 1, unitPrice: 0, taxCode: 'GRAVADA' };
+  posCustomer = '';
+  posDocType = 'Boleta';
   newQuote = { customerName: '', description: '', quantity: 1, unitPrice: 0, taxCode: 'GRAVADA' };
 
   ngOnInit(): void {
     this.load();
     this.http.get<TaxRule[]>('/sales/api/sales/taxes').subscribe((t) => this.taxes.set(t));
+    this.http.get<Product[]>('/logistics/api/products').subscribe((p) => this.products.set(p));
   }
 
   load(): void {
     this.http.get<Quote[]>('/sales/api/quotes').subscribe((q) => this.quotes.set(q));
     this.http.get<SalesOrder[]>('/sales/api/salesorders').subscribe((o) => this.orders.set(o));
     this.http.get<Invoice[]>('/sales/api/invoices').subscribe((i) => this.invoices.set(i));
+  }
+
+  posProductChanged(): void {
+    const p = this.products().find((x) => x.id === this.posProductId);
+    if (p) {
+      this.posLine.description = p.name;
+      this.posLine.unitPrice = p.unitPrice;
+    }
+  }
+
+  addPosLine(): void {
+    this.posLines.update((l) => [...l, { ...this.posLine, productId: this.posProductId || undefined }]);
+    this.posProductId = '';
+    this.posLine = { description: '', quantity: 1, unitPrice: 0, taxCode: 'GRAVADA' };
+  }
+
+  removePosLine(ix: number): void {
+    this.posLines.update((l) => l.filter((_, i) => i !== ix));
+  }
+
+  posTotal(): number {
+    return this.posLines().reduce((s, l) => s + l.quantity * l.unitPrice, 0);
+  }
+
+  checkout(): void {
+    this.http.post<Invoice>('/sales/api/pos/checkout', {
+      customerName: this.posCustomer,
+      documentType: this.posDocType,
+      currency: 'PEN',
+      lines: this.posLines(),
+    }).subscribe({
+      next: (inv) => {
+        this.posLines.set([]);
+        this.posCustomer = '';
+        this.tab.set('Comprobantes');
+        this.load();
+        alert(`Comprobante emitido: ${inv.number}`);
+      },
+      error: (e) => alert(e.error?.error ?? 'Error al cobrar'),
+    });
   }
 
   createQuote(): void {
@@ -216,5 +334,18 @@ export class Sales implements OnInit {
 
   voidInvoice(i: Invoice): void {
     this.http.post(`/sales/api/invoices/${i.id}/void`, {}).subscribe(() => this.load());
+  }
+
+  printInvoice(i: Invoice): void {
+    window.open(`/ventas/documento/${i.id}`, '_blank');
+  }
+
+  creditNote(i: Invoice): void {
+    const reason = prompt(`Motivo de la nota de crédito para ${i.number}:`, 'Anulación de la operación');
+    if (reason === null) return;
+    this.http.post(`/sales/api/invoices/${i.id}/credit-note`, { reason }).subscribe({
+      next: () => this.load(),
+      error: (e) => alert(e.error?.error ?? 'Error al crear la nota de crédito'),
+    });
   }
 }

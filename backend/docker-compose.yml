@@ -73,6 +73,12 @@ services:
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"   # UI del buzón
+      - "1025:1025"   # SMTP
+
   evolution-api:
     image: evoapicloud/evolution-api:v2.3.0
     ports:
@@ -173,6 +179,12 @@ services:
     environment:
       <<: *service-env
       ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Systems;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+      Smtp__Enabled: "true"
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__UseSsl: "false"
+      Smtp__From: erp@demo.local
+      Smtp__DefaultRecipient: notificaciones@demo.local
     ports: ["5109:8080"]
     depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
 
