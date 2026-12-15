@@ -20,6 +20,8 @@ public class StockItem : TenantEntity
     public decimal Quantity { get; set; }
     /// <summary>Costo unitario vigente: promedio móvil o último costo según método.</summary>
     public decimal UnitCost { get; set; }
+    /// <summary>Ubicación/bin dentro del almacén (pasillo-estante-nivel).</summary>
+    public string? Bin { get; set; }
 }
 
 /// <summary>Capa de costo de inventario para valorización PEPS/UEPS.</summary>

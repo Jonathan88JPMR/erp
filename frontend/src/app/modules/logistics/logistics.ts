@@ -7,7 +7,20 @@ import { TenantService } from '../../core/tenant.service';
 
 interface Product { id: string; sku: string; name: string; unitPrice: number; }
 interface Warehouse { id: string; name: string; address: string; }
-interface StockItem { id: string; quantity: number; product?: Product; warehouse?: Warehouse; }
+interface StockItem { id: string; quantity: number; product?: Product; warehouse?: Warehouse; bin?: string; }
+interface Location {
+  id: string; warehouseId: string; warehouse?: { name: string };
+  code: string; description?: string;
+}
+interface Asset {
+  id: string; code: string; name: string; serialNo?: string;
+  warehouseId?: string; warehouse?: { name: string }; status: string;
+}
+interface MaintenanceOrder {
+  id: string; number: string; assetId: string; asset?: { code: string; name: string };
+  type: string; description: string; scheduledAtUtc: string;
+  technician?: string; cost: number; status: string;
+}
 interface Bom {
   id: string; productId: string; lines: { componentProductId: string; quantity: number }[];
 }
@@ -79,19 +92,152 @@ interface WarehouseTransfer {
           <input [(ngModel)]="newWarehouse.address" name="waddr" placeholder="Dirección" />
           <button type="submit">Agregar almacén</button>
         </form>
+        <form class="inline-form" (ngSubmit)="createMovement()">
+          <select [(ngModel)]="newMovement.type" name="mvtype">
+            <option value="In">Entrada</option><option value="Out">Salida</option>
+          </select>
+          <select [(ngModel)]="newMovement.productId" name="mvprod" required>
+            <option value="">Producto…</option>
+            @for (p of products(); track p.id) {
+              <option [value]="p.id">{{ p.name }}</option>
+            }
+          </select>
+          <select [(ngModel)]="newMovement.warehouseId" name="mvwh" required>
+            <option value="">Almacén…</option>
+            @for (w of warehouses(); track w.id) {
+              <option [value]="w.id">{{ w.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newMovement.quantity" name="mvqty" type="number" min="0.01" step="0.01" placeholder="Cant." style="width:80px" required />
+          <input [(ngModel)]="newMovement.unitCost" name="mvcost" type="number" min="0" step="0.01" placeholder="Costo" style="width:80px" />
+          <input [(ngModel)]="newMovement.bin" name="mvbin" placeholder="Ubicación" list="bins" style="width:100px" />
+          <input [(ngModel)]="newMovement.reference" name="mvref" placeholder="Referencia" style="width:110px" />
+          <button type="submit">Ajuste de stock</button>
+        </form>
+        <datalist id="bins">
+          @for (l of locations(); track l.id) {
+            <option [value]="l.code"></option>
+          }
+        </datalist>
         <table>
-          <thead><tr><th>Producto</th><th>Almacén</th><th>Stock</th></tr></thead>
+          <thead><tr><th>Producto</th><th>Almacén</th><th>Ubicación</th><th>Stock</th></tr></thead>
           <tbody>
             @for (s of pg.slice('stock', stock()); track s.id) {
               <tr>
                 <td>{{ s.product?.name }}</td>
                 <td>{{ s.warehouse?.name }}</td>
+                <td>{{ s.bin ?? '—' }}</td>
                 <td>{{ s.quantity | number }}</td>
               </tr>
             }
           </tbody>
         </table>
         <erp-pager [pg]="pg" key="stock" [total]="stock().length" />
+      }
+
+      @if (tab() === 'Ubicaciones') {
+        <form class="inline-form" (ngSubmit)="createLocation()">
+          <select [(ngModel)]="newLocation.warehouseId" name="lwh" required>
+            <option value="">Almacén…</option>
+            @for (w of warehouses(); track w.id) {
+              <option [value]="w.id">{{ w.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newLocation.code" name="lcode" placeholder="Código (A-01-03)" required />
+          <input [(ngModel)]="newLocation.description" name="ldesc" placeholder="Descripción" />
+          <button type="submit">Agregar ubicación</button>
+        </form>
+        <table>
+          <thead><tr><th>Almacén</th><th>Código</th><th>Descripción</th></tr></thead>
+          <tbody>
+            @for (l of pg.slice('locations', locations()); track l.id) {
+              <tr>
+                <td>{{ l.warehouse?.name }}</td>
+                <td><span class="badge">{{ l.code }}</span></td>
+                <td>{{ l.description }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="locations" [total]="locations().length" />
+      }
+
+      @if (tab() === 'Mantenimiento') {
+        <h3>Activos</h3>
+        <form class="inline-form" (ngSubmit)="createAsset()">
+          <input [(ngModel)]="newAsset.code" name="acode" placeholder="Código" required style="width:90px" />
+          <input [(ngModel)]="newAsset.name" name="aname" placeholder="Nombre del activo" required />
+          <input [(ngModel)]="newAsset.serialNo" name="aser" placeholder="Serie" />
+          <select [(ngModel)]="newAsset.warehouseId" name="awh">
+            <option value="">Almacén…</option>
+            @for (w of warehouses(); track w.id) {
+              <option [value]="w.id">{{ w.name }}</option>
+            }
+          </select>
+          <button type="submit">Agregar</button>
+        </form>
+        <table>
+          <thead><tr><th>Código</th><th>Activo</th><th>Serie</th><th>Almacén</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (a of pg.slice('assets', assets()); track a.id) {
+              <tr>
+                <td>{{ a.code }}</td>
+                <td>{{ a.name }}</td>
+                <td>{{ a.serialNo }}</td>
+                <td>{{ a.warehouse?.name }}</td>
+                <td><span class="badge" [class.warn]="a.status === 'InMaintenance'">{{ a.status }}</span></td>
+                <td>
+                  <button (click)="newMaintOrder.assetId = a.id">Nueva orden</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="assets" [total]="assets().length" />
+
+        <h3>Órdenes de mantenimiento</h3>
+        <form class="inline-form" (ngSubmit)="createMaintOrder()">
+          <select [(ngModel)]="newMaintOrder.assetId" name="moasset" required>
+            <option value="">Activo…</option>
+            @for (a of assets(); track a.id) {
+              <option [value]="a.id">{{ a.code }} — {{ a.name }}</option>
+            }
+          </select>
+          <select [(ngModel)]="newMaintOrder.type" name="motype">
+            <option>Preventivo</option><option>Correctivo</option>
+          </select>
+          <input [(ngModel)]="newMaintOrder.description" name="modesc" placeholder="Trabajo a realizar" required />
+          <input [(ngModel)]="newMaintOrder.scheduledAtUtc" name="modate" type="date" required />
+          <input [(ngModel)]="newMaintOrder.technician" name="motech" placeholder="Técnico" style="width:130px" />
+          <button type="submit">Crear orden</button>
+        </form>
+        <table>
+          <thead><tr><th>N°</th><th>Activo</th><th>Tipo</th><th>Descripción</th><th>Programada</th><th>Técnico</th><th class="num">Costo</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (o of pg.slice('maintOrders', maintOrders()); track o.id) {
+              <tr>
+                <td>{{ o.number }}</td>
+                <td>{{ o.asset?.code }}</td>
+                <td><span class="badge" [class.warn]="o.type === 'Correctivo'">{{ o.type }}</span></td>
+                <td>{{ o.description }}</td>
+                <td>{{ o.scheduledAtUtc | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ o.technician }}</td>
+                <td class="num">{{ o.cost | number: '1.2-2' }}</td>
+                <td><span class="badge" [class.ok]="o.status === 'Done'" [class.del]="o.status === 'Cancelled'">{{ o.status }}</span></td>
+                <td>
+                  @if (o.status === 'Open') {
+                    <button (click)="startMaintOrder(o)">Iniciar</button>
+                    <button class="btn-del" (click)="cancelMaintOrder(o)">Anular</button>
+                  }
+                  @if (o.status === 'InProgress') {
+                    <button class="btn-ok" (click)="completeMaintOrder(o)">Completar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="maintOrders" [total]="maintOrders().length" />
       }
 
       @if (tab() === 'Proveedores') {
@@ -170,6 +316,12 @@ interface WarehouseTransfer {
           </tbody>
         </table>
         <erp-pager [pg]="pg" key="purchaseOrders" [total]="purchaseOrders().length" />
+
+        <h3>Libro electrónico PLE 08.01 (Registro de Compras)</h3>
+        <form class="inline-form" (ngSubmit)="downloadPleCompras()">
+          <input [(ngModel)]="plePeriod" name="plepc" type="month" required />
+          <button type="submit">Descargar PLE compras</button>
+        </form>
       }
       @if (tab() === 'Operaciones') {
         <h3>Cola de operaciones</h3>
@@ -509,7 +661,7 @@ export class Logistics implements OnInit {
 
   private readonly tenant = inject(TenantService);
   protected readonly tabs = computed(() => {
-    const t = ['Operaciones', 'Productos', 'Almacenes y Stock', 'Conteo', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Kardex'];
+    const t = ['Operaciones', 'Productos', 'Almacenes y Stock', 'Ubicaciones', 'Conteo', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Kardex', 'Mantenimiento'];
     if (this.tenant.isModuleEnabled('manufacturing')) t.push('Producción');
     return t;
   });
@@ -529,6 +681,13 @@ export class Logistics implements OnInit {
   protected readonly counts = signal<PhysicalCount[]>([]);
   protected readonly activeCount = signal<PhysicalCount | null>(null);
   protected newCount = { warehouseId: '', notes: '' };
+  protected readonly locations = signal<Location[]>([]);
+  protected newLocation = { warehouseId: '', code: '', description: '' };
+  protected newMovement = { type: 'In', productId: '', warehouseId: '', quantity: 1, unitCost: null as number | null, bin: '', reference: '' };
+  protected readonly assets = signal<Asset[]>([]);
+  protected readonly maintOrders = signal<MaintenanceOrder[]>([]);
+  protected newAsset = { code: '', name: '', serialNo: '', warehouseId: '' };
+  protected newMaintOrder = { assetId: '', type: 'Preventivo', description: '', scheduledAtUtc: '', technician: '' };
   protected newTransfer = { fromWarehouseId: '', toWarehouseId: '', productId: '', quantity: 1 };
   protected receiveWarehouse: Record<string, string> = {};
 
@@ -554,6 +713,9 @@ export class Logistics implements OnInit {
     this.http.get<WarehouseTransfer[]>('/logistics/api/transfers').subscribe((x) => this.transfers.set(x));
     this.http.get<DispatchGuide[]>('/logistics/api/dispatchguides').subscribe((x) => this.guides.set(x));
     this.http.get<PhysicalCount[]>('/logistics/api/physicalcounts').subscribe((x) => this.counts.set(x));
+    this.http.get<Location[]>('/logistics/api/locations').subscribe((x) => this.locations.set(x));
+    this.http.get<Asset[]>('/logistics/api/maintenance/assets').subscribe((x) => this.assets.set(x));
+    this.http.get<MaintenanceOrder[]>('/logistics/api/maintenance/orders').subscribe((x) => this.maintOrders.set(x));
   }
 
   protected warehouseName(id: string): string {
@@ -699,6 +861,83 @@ export class Logistics implements OnInit {
   protected cancelCount(c: PhysicalCount): void {
     this.http.post(`/logistics/api/physicalcounts/${c.id}/cancel`, {})
       .subscribe(() => this.loadAll());
+  }
+
+  protected plePeriod = new Date().toISOString().slice(0, 7);
+
+  protected createMovement(): void {
+    const m = this.newMovement;
+    if (!m.productId || !m.warehouseId || m.quantity <= 0) return;
+    this.http.post('/logistics/api/stock/movements', {
+      productId: m.productId, warehouseId: m.warehouseId, type: m.type,
+      quantity: m.quantity, unitCost: m.type === 'In' ? m.unitCost : null,
+      bin: m.bin || null, reference: m.reference || null,
+    }).subscribe({
+      next: () => {
+        this.newMovement = { type: 'In', productId: '', warehouseId: '', quantity: 1, unitCost: null, bin: '', reference: '' };
+        this.loadAll();
+      },
+      error: (e) => alert(e.error?.error ?? 'Error en el movimiento'),
+    });
+  }
+
+  protected downloadPleCompras(): void {
+    this.http.get(`/logistics/api/reports/ple/purchases?period=${this.plePeriod}`, { responseType: 'text' })
+      .subscribe((txt) => {
+        const url = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `PLE-compras-${this.plePeriod}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+  }
+
+  protected createLocation(): void {
+    this.http.post<Location>('/logistics/api/locations', this.newLocation).subscribe((x) => {
+      this.locations.update((l) => [...l, x]);
+      this.newLocation = { warehouseId: '', code: '', description: '' };
+      this.loadAll();
+    });
+  }
+
+  protected createAsset(): void {
+    this.http.post<Asset>('/logistics/api/maintenance/assets', {
+      ...this.newAsset, warehouseId: this.newAsset.warehouseId || null,
+    }).subscribe((a) => {
+      this.assets.update((l) => [...l, a]);
+      this.newAsset = { code: '', name: '', serialNo: '', warehouseId: '' };
+      this.loadAll();
+    });
+  }
+
+  protected createMaintOrder(): void {
+    if (!this.newMaintOrder.assetId || !this.newMaintOrder.scheduledAtUtc) return;
+    this.http.post<MaintenanceOrder>('/logistics/api/maintenance/orders', {
+      ...this.newMaintOrder,
+      scheduledAtUtc: new Date(this.newMaintOrder.scheduledAtUtc).toISOString(),
+    }).subscribe({
+      next: (o) => {
+        this.maintOrders.update((l) => [o, ...l]);
+        this.newMaintOrder = { assetId: '', type: 'Preventivo', description: '', scheduledAtUtc: '', technician: '' };
+        this.loadAll();
+      },
+      error: (e) => alert(e.error?.error ?? 'Error al crear orden'),
+    });
+  }
+
+  protected startMaintOrder(o: MaintenanceOrder): void {
+    this.http.post(`/logistics/api/maintenance/orders/${o.id}/start`, {}).subscribe(() => this.loadAll());
+  }
+
+  protected completeMaintOrder(o: MaintenanceOrder): void {
+    const cost = Number(prompt('Costo del mantenimiento:', '0') ?? '0');
+    this.http.post(`/logistics/api/maintenance/orders/${o.id}/complete`, { cost })
+      .subscribe(() => this.loadAll());
+  }
+
+  protected cancelMaintOrder(o: MaintenanceOrder): void {
+    this.http.post(`/logistics/api/maintenance/orders/${o.id}/cancel`, {}).subscribe(() => this.loadAll());
   }
 
   protected loadKardex(): void {

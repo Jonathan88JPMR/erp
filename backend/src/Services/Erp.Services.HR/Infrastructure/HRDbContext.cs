@@ -20,6 +20,8 @@ public class HRDbContext : ErpDbContext
     public DbSet<SafetyIncident> SafetyIncidents => Set<SafetyIncident>();
     public DbSet<SafetyTraining> SafetyTrainings => Set<SafetyTraining>();
     public DbSet<PerformanceReview> PerformanceReviews => Set<PerformanceReview>();
+    public DbSet<JobOpening> JobOpenings => Set<JobOpening>();
+    public DbSet<Candidate> Candidates => Set<Candidate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -27,6 +27,23 @@ public static class HRSeeder
             await db.SaveChangesAsync();
         }
 
+        if (!await db.JobOpenings.AnyAsync())
+        {
+            var plaza = new JobOpening
+            {
+                Title = "Vendedor senior", Department = "Comercial", Positions = 2,
+                Salary = 3500m, Description = "Manejo de cartera de clientes corporativos",
+                TenantId = DemoTenantId
+            };
+            db.JobOpenings.Add(plaza);
+            await db.SaveChangesAsync();
+            db.Candidates.AddRange(
+                new Candidate { JobOpeningId = plaza.Id, Name = "Pedro Salinas", Email = "psalinas@mail.com", Phone = "999111222", Stage = "Interview", Notes = "Buena entrevista técnica", TenantId = DemoTenantId },
+                new Candidate { JobOpeningId = plaza.Id, Name = "Juana Ríos", Email = "jrios@mail.com", Stage = "Screening", TenantId = DemoTenantId },
+                new Candidate { JobOpeningId = plaza.Id, Name = "Marco Luna", Email = "mluna@mail.com", Stage = "Applied", TenantId = DemoTenantId });
+            await db.SaveChangesAsync();
+        }
+
         if (!await db.PerformanceReviews.AnyAsync())
         {
             var empleado = await db.Employees.FirstOrDefaultAsync();

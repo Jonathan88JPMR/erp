@@ -43,6 +43,19 @@ interface PerformanceReview {
   period: string; score: number; rating: string; goals?: string;
   comments?: string; reviewer: string; status: string;
 }
+interface EmployeeBenefits {
+  employeeId: string; employeeName: string; position: string; salary: number;
+  monthsInSemester: number; gratificacion: number; bonificacionExtraordinaria: number;
+  gratificacionTotal: number; remuneracionComputable: number; ctsSemestre: number;
+}
+interface JobOpening {
+  id: string; title: string; department?: string; positions: number;
+  salary?: number; status: string; description?: string;
+}
+interface Candidate {
+  id: string; jobOpeningId: string; jobOpening?: { title: string };
+  name: string; email?: string; phone?: string; stage: string; notes?: string;
+}
 
 @Component({
   selector: 'app-hr',
@@ -240,6 +253,97 @@ interface PerformanceReview {
         <erp-pager [pg]="pg" key="attendances" [total]="attendances().length" />
       }
 
+      @if (tab() === 'Beneficios') {
+        <p class="hint">Semestre vigente: {{ benefitsSemester() }}. Gratificación = 1 remuneración + 9% bonificación extraordinaria EsSalud. CTS = remuneración computable / 12 × meses del semestre.</p>
+        <table>
+          <thead><tr><th>Empleado</th><th>Cargo</th><th class="num">Sueldo</th><th class="num">Meses</th><th class="num">Gratif.</th><th class="num">Bonif. 9%</th><th class="num">Gratif. total</th><th class="num">CTS semestre</th></tr></thead>
+          <tbody>
+            @for (b of pg.slice('benefits', benefits()); track b.employeeId) {
+              <tr>
+                <td>{{ b.employeeName }}</td>
+                <td>{{ b.position }}</td>
+                <td class="num">{{ b.salary | number: '1.2-2' }}</td>
+                <td class="num">{{ b.monthsInSemester }}</td>
+                <td class="num">{{ b.gratificacion | number: '1.2-2' }}</td>
+                <td class="num">{{ b.bonificacionExtraordinaria | number: '1.2-2' }}</td>
+                <td class="num"><strong>{{ b.gratificacionTotal | number: '1.2-2' }}</strong></td>
+                <td class="num"><strong>{{ b.ctsSemestre | number: '1.2-2' }}</strong></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="benefits" [total]="benefits().length" />
+      }
+
+      @if (tab() === 'Reclutamiento') {
+        <h3>Plazas abiertas</h3>
+        <form class="inline-form" (ngSubmit)="createOpening()">
+          <input [(ngModel)]="newOpening.title" name="otitle" placeholder="Cargo" required />
+          <input [(ngModel)]="newOpening.department" name="odept" placeholder="Área" style="width:120px" />
+          <input [(ngModel)]="newOpening.positions" name="opos" type="number" min="1" placeholder="Vacantes" style="width:90px" />
+          <input [(ngModel)]="newOpening.salary" name="osal" type="number" placeholder="Sueldo" style="width:100px" />
+          <input [(ngModel)]="newOpening.description" name="odesc" placeholder="Descripción" />
+          <button type="submit">Publicar</button>
+        </form>
+        <table>
+          <thead><tr><th>Cargo</th><th>Área</th><th class="num">Vacantes</th><th class="num">Sueldo</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (o of pg.slice('openings', openings()); track o.id) {
+              <tr>
+                <td>{{ o.title }}</td>
+                <td>{{ o.department }}</td>
+                <td class="num">{{ o.positions }}</td>
+                <td class="num">{{ o.salary | number: '1.2-2' }}</td>
+                <td><span class="badge" [class.ok]="o.status === 'Open'">{{ o.status }}</span></td>
+                <td>
+                  @if (o.status === 'Open') {
+                    <button class="btn-del" (click)="closeOpening(o)">Cerrar plaza</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="openings" [total]="openings().length" />
+
+        <h3>Candidatos</h3>
+        <form class="inline-form" (ngSubmit)="createCandidate()">
+          <select [(ngModel)]="newCandidate.jobOpeningId" name="cop" required>
+            <option value="">Plaza…</option>
+            @for (o of openings(); track o.id) {
+              <option [value]="o.id">{{ o.title }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newCandidate.name" name="cname" placeholder="Nombre" required />
+          <input [(ngModel)]="newCandidate.email" name="cemail" placeholder="Email" />
+          <input [(ngModel)]="newCandidate.phone" name="cphone" placeholder="Teléfono" style="width:110px" />
+          <button type="submit">Registrar</button>
+        </form>
+        <table>
+          <thead><tr><th>Candidato</th><th>Plaza</th><th>Contacto</th><th>Etapa</th><th></th></tr></thead>
+          <tbody>
+            @for (c of pg.slice('candidates', candidates()); track c.id) {
+              <tr>
+                <td>{{ c.name }}</td>
+                <td>{{ c.jobOpening?.title }}</td>
+                <td>{{ c.email }} {{ c.phone }}</td>
+                <td><span class="badge" [class.ok]="c.stage === 'Hired'" [class.del]="c.stage === 'Rejected'">{{ c.stage }}</span></td>
+                <td>
+                  @if (c.stage !== 'Hired' && c.stage !== 'Rejected') {
+                    <select [value]="c.stage" [name]="'st-' + c.id" (change)="moveStage(c, $any($event.target).value)">
+                      @for (s of candidateStages; track s) {
+                        <option [value]="s" [selected]="s === c.stage">{{ s }}</option>
+                      }
+                    </select>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="candidates" [total]="candidates().length" />
+      }
+
       @if (tab() === 'Evaluaciones') {
         <form class="inline-form" (ngSubmit)="createReview()">
           <select [(ngModel)]="newReview.employeeId" name="remp" required>
@@ -359,7 +463,7 @@ export class Hr implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
 
-  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia', 'Evaluaciones', 'SST'];
+  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia', 'Beneficios', 'Evaluaciones', 'Reclutamiento', 'SST'];
   protected readonly tab = signal('Empleados');
   protected readonly employees = signal<Employee[]>([]);
   protected readonly contracts = signal<Contract[]>([]);
@@ -372,6 +476,13 @@ export class Hr implements OnInit {
   protected readonly trainings = signal<SafetyTraining[]>([]);
   protected readonly reviews = signal<PerformanceReview[]>([]);
   protected newReview = { employeeId: '', period: '', score: 0, goals: '', comments: '', reviewer: '' };
+  protected readonly benefits = signal<EmployeeBenefits[]>([]);
+  protected readonly benefitsSemester = signal('');
+  protected readonly openings = signal<JobOpening[]>([]);
+  protected readonly candidates = signal<Candidate[]>([]);
+  protected newOpening = { title: '', department: '', positions: 1, salary: 0, description: '' };
+  protected newCandidate = { jobOpeningId: '', name: '', email: '', phone: '', notes: '' };
+  protected readonly candidateStages = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected'];
   protected newIncident = { employeeName: '', type: 'Incidente', severity: 'Leve',
     description: '', location: '' };
   protected newTraining = { title: '', topic: '', scheduledAtUtc: '', trainerName: '', attendeeCount: 0 };
@@ -399,6 +510,41 @@ export class Hr implements OnInit {
     this.http.get<SafetyIncident[]>('/hr/api/sst/incidents').subscribe((x) => this.incidents.set(x));
     this.http.get<SafetyTraining[]>('/hr/api/sst/trainings').subscribe((x) => this.trainings.set(x));
     this.http.get<PerformanceReview[]>('/hr/api/performancereviews').subscribe((x) => this.reviews.set(x));
+    this.http.get<{ semester: string; benefits: EmployeeBenefits[] }>('/hr/api/benefits').subscribe((x) => {
+      this.benefits.set(x.benefits);
+      this.benefitsSemester.set(x.semester);
+    });
+    this.http.get<JobOpening[]>('/hr/api/recruitment/openings').subscribe((x) => this.openings.set(x));
+    this.http.get<Candidate[]>('/hr/api/recruitment/candidates').subscribe((x) => this.candidates.set(x));
+  }
+
+  protected createOpening(): void {
+    this.http.post<JobOpening>('/hr/api/recruitment/openings', this.newOpening).subscribe((x) => {
+      this.openings.update((l) => [x, ...l]);
+      this.newOpening = { title: '', department: '', positions: 1, salary: 0, description: '' };
+    });
+  }
+
+  protected closeOpening(o: JobOpening): void {
+    this.http.post(`/hr/api/recruitment/openings/${o.id}/close`, {}).subscribe(() => this.loadAll());
+  }
+
+  protected createCandidate(): void {
+    if (!this.newCandidate.jobOpeningId || !this.newCandidate.name) return;
+    this.http.post<Candidate>('/hr/api/recruitment/candidates', this.newCandidate).subscribe((x) => {
+      this.candidates.update((l) => [x, ...l]);
+      this.newCandidate = { jobOpeningId: '', name: '', email: '', phone: '', notes: '' };
+      this.loadAll();
+    });
+  }
+
+  protected moveStage(c: Candidate, stage: string): void {
+    this.http.post(`/hr/api/recruitment/candidates/${c.id}/stage`, { stage })
+      .subscribe({ next: () => this.loadAll(), error: (e) => alert(e.error?.error ?? 'Error') });
+  }
+
+  protected candidatesIn(stage: string): Candidate[] {
+    return this.candidates().filter((c) => c.stage === stage);
   }
 
   protected createReview(): void {

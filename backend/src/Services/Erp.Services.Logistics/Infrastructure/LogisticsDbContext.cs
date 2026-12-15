@@ -27,6 +27,9 @@ public class LogisticsDbContext : ErpDbContext
     public DbSet<DispatchGuideLine> DispatchGuideLines => Set<DispatchGuideLine>();
     public DbSet<PhysicalCount> PhysicalCounts => Set<PhysicalCount>();
     public DbSet<PhysicalCountLine> PhysicalCountLines => Set<PhysicalCountLine>();
+    public DbSet<Location> Locations => Set<Location>();
+    public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<MaintenanceOrder> MaintenanceOrders => Set<MaintenanceOrder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

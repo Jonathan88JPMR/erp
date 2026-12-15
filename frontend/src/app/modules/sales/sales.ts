@@ -233,6 +233,12 @@ interface PosLine {
           </tbody>
         </table>
         <erp-pager [pg]="pg" key="edocs" [total]="electronicDocs().length" />
+
+        <h3>Libro electrónico PLE 14.01 (Registro de Ventas)</h3>
+        <form class="inline-form" (ngSubmit)="downloadPle()">
+          <input [(ngModel)]="plePeriod" name="plep" type="month" required />
+          <button type="submit">Descargar PLE ventas</button>
+        </form>
       }
 
       @if (tab() === 'POS') {
@@ -337,6 +343,20 @@ export class Sales implements OnInit {
       next: () => this.load(),
       error: (e) => alert(e.error?.error ?? 'Error al enviar a SUNAT'),
     });
+  }
+
+  plePeriod = new Date().toISOString().slice(0, 7);
+
+  downloadPle(): void {
+    this.http.get(`/sales/api/reports/ple/sales?period=${this.plePeriod}`, { responseType: 'text' })
+      .subscribe((txt) => {
+        const url = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `PLE-ventas-${this.plePeriod}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
   }
 
   downloadXml(d: ElectronicDoc): void {

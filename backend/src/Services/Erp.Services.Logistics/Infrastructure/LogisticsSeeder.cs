@@ -10,6 +10,32 @@ public static class LogisticsSeeder
 
     public static async Task SeedAsync(LogisticsDbContext db)
     {
+        if (!await db.Locations.AnyAsync())
+        {
+            var almacen = await db.Warehouses.FirstOrDefaultAsync();
+            if (almacen is not null)
+            {
+                db.Locations.AddRange(
+                    new Location { WarehouseId = almacen.Id, Code = "A-01-01", Description = "Pasillo A, estante 1, nivel 1", TenantId = DemoTenantId },
+                    new Location { WarehouseId = almacen.Id, Code = "A-01-02", Description = "Pasillo A, estante 1, nivel 2", TenantId = DemoTenantId },
+                    new Location { WarehouseId = almacen.Id, Code = "B-02-01", Description = "Pasillo B, estante 2, nivel 1", TenantId = DemoTenantId });
+                db.Assets.AddRange(
+                    new Asset { Code = "ACT-001", Name = "Montacargas Toyota 2T", SerialNo = "8FBK25-12345", WarehouseId = almacen.Id, TenantId = DemoTenantId },
+                    new Asset { Code = "ACT-002", Name = "Empacadora industrial", WarehouseId = almacen.Id, TenantId = DemoTenantId });
+                await db.SaveChangesAsync();
+
+                var asset = await db.Assets.FirstOrDefaultAsync();
+                db.MaintenanceOrders.Add(new MaintenanceOrder
+                {
+                    Number = "OM-000001", AssetId = asset!.Id, Type = "Preventivo",
+                    Description = "Mantenimiento preventivo trimestral: cambio de aceite y revisión de cadena",
+                    ScheduledAtUtc = DateTime.UtcNow.AddDays(10), Technician = "Taller externo SAC",
+                    TenantId = DemoTenantId
+                });
+                await db.SaveChangesAsync();
+            }
+        }
+
         if (!await db.Suppliers.AnyAsync())
         {
             db.Suppliers.AddRange(

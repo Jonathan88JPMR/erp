@@ -42,7 +42,7 @@ public class StockController : ControllerBase
             .ToListAsync(ct));
 
     public record MovementRequest(Guid ProductId, Guid WarehouseId, string Type,
-        decimal Quantity, string? Reference, decimal? UnitCost);
+        decimal Quantity, string? Reference, decimal? UnitCost, string? Bin);
 
     /// <summary>Ajuste manual de inventario (entrada/salida) valorizado.</summary>
     [HttpPost("movements")]
@@ -61,6 +61,7 @@ public class StockController : ControllerBase
             {
                 var stock = await _costing.AddStockAsync(request.ProductId, request.WarehouseId,
                     request.Quantity, request.UnitCost, reference, _tenant.TenantId, ct);
+                if (request.Bin is not null) stock.Bin = request.Bin;
                 await _db.SaveChangesAsync(ct);
                 return Ok(stock);
             }
