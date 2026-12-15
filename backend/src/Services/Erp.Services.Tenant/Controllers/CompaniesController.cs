@@ -19,7 +19,7 @@ public class CompaniesController : ControllerBase
         => Ok(await _db.Companies.IgnoreQueryFilters()
             .Where(c => c.IsActive)
             .Select(c => new { c.Id, c.Name, c.Sector, c.Currency,
-                c.DisplayName, c.LogoData, c.PrimaryColor, c.SecondaryColor })
+                c.DisplayName, c.LogoData, c.PrimaryColor, c.SecondaryColor, c.FeatureFlags })
             .ToListAsync(ct));
 
     [HttpGet]

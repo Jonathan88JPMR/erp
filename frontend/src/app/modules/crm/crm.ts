@@ -1,8 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Pager, Pagers } from '../../shared/pager';
+import { TenantService } from '../../core/tenant.service';
 
 interface Customer {
   id: string;
@@ -62,7 +63,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
       <h2>CRM Inmobiliario</h2>
 
       <div class="tabs">
-        @for (t of tabs; track t) {
+        @for (t of tabs(); track t) {
           <button [class.active]="tab() === t" (click)="tab.set(t)">{{ t }}</button>
         }
       </div>
@@ -274,7 +275,15 @@ export class Crm implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
 
-  protected readonly tabs = ['Clientes', 'Propiedades', 'Pipeline', 'Alquileres', 'Reservas', 'Conversaciones'];
+  private readonly tenant = inject(TenantService);
+  protected readonly tabs = computed(() => {
+    const t = ['Clientes'];
+    if (this.tenant.isModuleEnabled('properties')) t.push('Propiedades');
+    t.push('Pipeline');
+    if (this.tenant.isModuleEnabled('properties')) t.push('Alquileres', 'Reservas');
+    if (this.tenant.isModuleEnabled('whatsapp')) t.push('Conversaciones');
+    return t;
+  });
   protected readonly tab = signal('Clientes');
   protected readonly stages = STAGES;
   protected readonly customers = signal<Customer[]>([]);

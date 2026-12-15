@@ -30,9 +30,17 @@ interface ErpRole {
 interface Company {
   id: string; name: string; taxId: string; sector: string; currency: string; isActive: boolean;
   displayName?: string; logoData?: string; primaryColor?: string; secondaryColor?: string;
+  featureFlags?: string;
 }
 interface Branch {
   id: string; companyId: string; name: string; address: string; isActive: boolean;
+}
+interface SectorTemplate {
+  id: string; name: string; description: string; featureFlags: string;
+}
+interface CustomField {
+  id: string; entityName: string; fieldName: string; label: string;
+  dataType: string; options?: string; isRequired: boolean;
 }
 
 @Component({
@@ -284,6 +292,76 @@ interface Branch {
           <img [src]="branding.logoData" alt="logo" style="max-height:60px;background:#fff;padding:0.3rem;border:1px solid #e2e8f0;border-radius:0.4rem" />
         }
 
+        <h3>Rubro y módulos</h3>
+        <p class="hint">La plantilla de rubro define qué módulos y opciones ve la empresa.</p>
+        <form class="inline-form" (ngSubmit)="applyTemplate()">
+          <select [(ngModel)]="templateCompanyId" name="tcompany" required (change)="loadFlags()">
+            <option value="">— empresa —</option>
+            @for (c of companies(); track c.id) {
+              <option [value]="c.id">{{ c.name }} ({{ c.sector }})</option>
+            }
+          </select>
+          <select [(ngModel)]="templateId" name="ttemplate" required>
+            <option value="">— plantilla —</option>
+            @for (t of sectorTemplates(); track t.id) {
+              <option [value]="t.id">{{ t.name }}</option>
+            }
+          </select>
+          <button type="submit">Aplicar plantilla</button>
+        </form>
+        @if (flagsCompany()) {
+          <form class="inline-form flags-form" (ngSubmit)="saveFlags()">
+            <strong>{{ flagsCompany()!.name }}:</strong>
+            @for (m of moduleKeys; track m) {
+              <label class="flag">
+                <input type="checkbox" [(ngModel)]="flagsModules[m]" [name]="'fm' + m" /> {{ m }}
+              </label>
+            }
+            <span class="hint">| Opciones:</span>
+            @for (o of optionKeys; track o) {
+              <label class="flag">
+                <input type="checkbox" [(ngModel)]="flagsModules[o]" [name]="'fo' + o" /> {{ o }}
+              </label>
+            }
+            <button type="submit">Guardar módulos</button>
+          </form>
+        }
+
+        <h3>Campos personalizados</h3>
+        <p class="hint">Campos extra por entidad según el rubro (se guardan en CustomFields de cada registro).</p>
+        <form class="inline-form" (ngSubmit)="createCustomField()">
+          <select [(ngModel)]="newField.entityName" name="fentity" required>
+            <option value="">— entidad —</option>
+            @for (e of entityNames; track e) {
+              <option>{{ e }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newField.fieldName" name="fname" placeholder="Campo (p.ej. zona)" required style="width:140px" />
+          <input [(ngModel)]="newField.label" name="flabel" placeholder="Etiqueta" required style="width:140px" />
+          <select [(ngModel)]="newField.dataType" name="ftype">
+            <option>text</option><option>number</option><option>date</option><option>boolean</option><option>select</option>
+          </select>
+          <input [(ngModel)]="newField.options" name="fopts" placeholder="Opciones (csv)" style="width:140px" />
+          <label class="flag"><input type="checkbox" [(ngModel)]="newField.isRequired" name="freq" /> Requerido</label>
+          <button type="submit">Agregar campo</button>
+        </form>
+        <table>
+          <thead><tr><th>Entidad</th><th>Campo</th><th>Etiqueta</th><th>Tipo</th><th>Req.</th><th></th></tr></thead>
+          <tbody>
+            @for (f of pg.slice('fields', customFields()); track f.id) {
+              <tr>
+                <td><span class="badge">{{ f.entityName }}</span></td>
+                <td>{{ f.fieldName }}</td>
+                <td>{{ f.label }}</td>
+                <td>{{ f.dataType }}</td>
+                <td>{{ f.isRequired ? 'Sí' : 'No' }}</td>
+                <td><button class="btn-del" (click)="deleteCustomField(f)">Eliminar</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="fields" [total]="customFields().length" />
+
         <h3>Parámetros operativos</h3>
         <p class="hint">Impuestos, series de comprobantes, costeo y credenciales SUNAT por empresa.</p>
         <form class="inline-form" (ngSubmit)="saveParameters()">
@@ -307,7 +385,12 @@ interface Branch {
       }
     </section>
   `,
-  // Estilos compartidos en styles.scss global
+  // Estilos compartidos en styles.scss global; solo los de checkboxes de flags
+  styles: `
+    .flags-form { align-items: center; }
+    .flag { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; white-space: nowrap; }
+    .flag input { width: auto; }
+  `,
 })
 export class Systems implements OnInit {
   private readonly http = inject(HttpClient);
@@ -338,6 +421,18 @@ export class Systems implements OnInit {
     invoiceSeries: '', receiptSeries: '', sunatRuc: '', sunatBusinessName: '' };
   private rawParameters: Record<string, unknown> = {};
 
+  // Rubro / módulos / campos personalizados
+  protected readonly sectorTemplates = signal<SectorTemplate[]>([]);
+  protected readonly customFields = signal<CustomField[]>([]);
+  protected templateCompanyId = '';
+  protected templateId = '';
+  protected readonly moduleKeys = ['accounting', 'finance', 'logistics', 'hr', 'treasury', 'sales', 'crm', 'systems'];
+  protected readonly optionKeys = ['pos', 'properties', 'whatsapp', 'manufacturing'];
+  protected readonly entityNames = ['Customer', 'Product', 'Invoice', 'Employee', 'SalesOrder', 'PurchaseOrder', 'Property'];
+  protected flagsModules: Record<string, boolean> = {};
+  private rawFlags: Record<string, unknown> = {};
+  protected newField = { entityName: '', fieldName: '', label: '', dataType: 'text', options: '', isRequired: false };
+
   ngOnInit(): void {
     this.loadAudit();
     this.http.get<Notification[]>('/systems/api/notifications')
@@ -356,6 +451,64 @@ export class Systems implements OnInit {
       .subscribe((x) => this.companies.set(x));
     this.http.get<Branch[]>('/tenant/api/branches')
       .subscribe((x) => this.branches.set(x));
+    this.http.get<SectorTemplate[]>('/tenant/api/sectortemplates')
+      .subscribe((x) => this.sectorTemplates.set(x));
+    this.http.get<CustomField[]>('/tenant/api/customfields')
+      .subscribe((x) => this.customFields.set(x));
+  }
+
+  protected flagsCompany(): Company | undefined {
+    return this.companies().find((c) => c.id === this.templateCompanyId);
+  }
+
+  protected loadFlags(): void {
+    const c = this.flagsCompany();
+    if (!c) return;
+    let flags: Record<string, unknown> = {};
+    try { flags = JSON.parse(c.featureFlags ?? '{}'); } catch { /* inválido */ }
+    this.rawFlags = flags;
+    const mods = (flags['modules'] as Record<string, boolean>) ?? {};
+    const hasMods = Object.keys(mods).length > 0;
+    this.flagsModules = {};
+    for (const k of [...this.moduleKeys, ...this.optionKeys])
+      this.flagsModules[k] = hasMods ? mods[k] === true : true;
+  }
+
+  protected applyTemplate(): void {
+    this.http
+      .post(`/tenant/api/sectortemplates/${this.templateId}/apply/${this.templateCompanyId}`, {})
+      .subscribe(() => {
+        this.templateId = '';
+        this.loadCompanies();
+        this.tenant.loadCompanies(); // refresca menú según nuevo rubro
+        this.loadFlags();
+        alert('Plantilla aplicada');
+      });
+  }
+
+  protected saveFlags(): void {
+    const merged = { ...this.rawFlags, modules: this.flagsModules };
+    const body = JSON.stringify(JSON.stringify(merged));
+    this.http
+      .put(`/tenant/api/companies/${this.templateCompanyId}/feature-flags`, body,
+        { headers: { 'Content-Type': 'application/json' } })
+      .subscribe(() => {
+        this.loadCompanies();
+        this.tenant.loadCompanies();
+        alert('Módulos guardados');
+      });
+  }
+
+  protected createCustomField(): void {
+    this.http.post<CustomField>('/tenant/api/customfields', this.newField).subscribe((f) => {
+      this.customFields.update((l) => [...l, f]);
+      this.newField = { entityName: '', fieldName: '', label: '', dataType: 'text', options: '', isRequired: false };
+    });
+  }
+
+  protected deleteCustomField(f: CustomField): void {
+    this.http.delete(`/tenant/api/customfields/${f.id}`)
+      .subscribe(() => this.customFields.update((l) => l.filter((x) => x.id !== f.id)));
   }
 
   protected createCompany(): void {

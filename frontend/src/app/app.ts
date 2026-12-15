@@ -41,9 +41,14 @@ export class App implements OnInit {
     this.i18n.setLang((event.target as HTMLSelectElement).value as Language);
   }
 
-  /** Menú filtrado por permisos del JWT ("*" o "modulo.*"). */
+  /** Menú filtrado por permisos del JWT ("*" o "modulo.*") y por los
+      feature flags del rubro de la empresa activa. */
   readonly visibleMenu = computed(() =>
-    MENU.filter((m) => m.module === 'dashboard' || this.auth.hasModule(m.module)),
+    MENU.filter(
+      (m) =>
+        m.module === 'dashboard' ||
+        (this.auth.hasModule(m.module) && this.tenant.isModuleEnabled(m.module)),
+    ),
   );
 
   constructor() {

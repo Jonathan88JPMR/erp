@@ -1,8 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Pager, Pagers } from '../../shared/pager';
+import { TenantService } from '../../core/tenant.service';
 
 interface Product { id: string; sku: string; name: string; unitPrice: number; }
 interface Warehouse { id: string; name: string; address: string; }
@@ -40,7 +41,7 @@ interface WarehouseTransfer {
       <h2>Logística</h2>
 
       <div class="tabs">
-        @for (t of tabs; track t) {
+        @for (t of tabs(); track t) {
           <button [class.active]="tab() === t" (click)="tab.set(t)">{{ t }}</button>
         }
       </div>
@@ -320,7 +321,12 @@ export class Logistics implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
 
-  protected readonly tabs = ['Productos', 'Almacenes y Stock', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Producción'];
+  private readonly tenant = inject(TenantService);
+  protected readonly tabs = computed(() => {
+    const t = ['Productos', 'Almacenes y Stock', 'Proveedores', 'Compras', 'Transferencias', 'Guías'];
+    if (this.tenant.isModuleEnabled('manufacturing')) t.push('Producción');
+    return t;
+  });
   protected readonly tab = signal('Productos');
   protected readonly products = signal<Product[]>([]);
   protected readonly warehouses = signal<Warehouse[]>([]);

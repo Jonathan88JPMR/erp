@@ -3,6 +3,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Pager, Pagers } from '../../shared/pager';
+import { TenantService } from '../../core/tenant.service';
 
 interface DocLine {
   description: string;
@@ -78,7 +79,7 @@ interface PosLine {
       <h2>Ventas</h2>
 
       <div class="tabs">
-        @for (t of tabs; track t) {
+        @for (t of tabs(); track t) {
           <button [class.active]="tab() === t" (click)="tab.set(t)">{{ t }}</button>
         }
       </div>
@@ -291,7 +292,12 @@ interface PosLine {
 export class Sales implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
-  readonly tabs = ['Cotizaciones', 'Pedidos', 'Comprobantes', 'SUNAT', 'POS'];
+  private readonly tenant = inject(TenantService);
+  readonly tabs = computed(() => {
+    const t = ['Cotizaciones', 'Pedidos', 'Comprobantes', 'SUNAT'];
+    if (this.tenant.isModuleEnabled('pos')) t.push('POS');
+    return t;
+  });
   readonly tab = signal('Cotizaciones');
   readonly quotes = signal<Quote[]>([]);
   readonly orders = signal<SalesOrder[]>([]);

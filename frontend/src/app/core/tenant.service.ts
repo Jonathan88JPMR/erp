@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 
 export interface Company {
   id: string;
@@ -10,6 +10,7 @@ export interface Company {
   logoData?: string;
   primaryColor?: string;
   secondaryColor?: string;
+  featureFlags?: string;
 }
 
 const DEFAULT_PRIMARY = '#4f46e5';
@@ -54,6 +55,23 @@ export class TenantService {
 
   get tenantId(): string | null {
     return this.currentCompany()?.id ?? localStorage.getItem('erp.tenant');
+  }
+
+  /** FeatureFlags de la empresa actual (módulos/opciones activos por rubro). */
+  readonly flags = computed<Record<string, unknown>>(() => {
+    try {
+      return JSON.parse(this.currentCompany()?.featureFlags ?? '{}');
+    } catch {
+      return {};
+    }
+  });
+
+  /** Un módulo/opción está activo si FeatureFlags.modules lo marca true;
+      sin clave "modules" (o vacía) todo está activo (compatibilidad). */
+  isModuleEnabled(module: string): boolean {
+    const mods = this.flags()['modules'] as Record<string, boolean> | undefined;
+    if (!mods || Object.keys(mods).length === 0) return true;
+    return mods[module] === true;
   }
 
   /** Aplica los colores de la empresa como CSS variables en :root. */
