@@ -21,6 +21,11 @@ interface MaintenanceOrder {
   type: string; description: string; scheduledAtUtc: string;
   technician?: string; cost: number; status: string;
 }
+interface QualityCheck {
+  id: string; number: string; productId: string; product?: { name: string; sku: string };
+  type: string; reference?: string; quantity: number;
+  result: string; inspector?: string; notes?: string;
+}
 interface Bom {
   id: string; productId: string; lines: { componentProductId: string; quantity: number }[];
 }
@@ -238,6 +243,49 @@ interface WarehouseTransfer {
           </tbody>
         </table>
         <erp-pager [pg]="pg" key="maintOrders" [total]="maintOrders().length" />
+      }
+
+      @if (tab() === 'Calidad') {
+        <form class="inline-form" (ngSubmit)="createQuality()">
+          <select [(ngModel)]="newQuality.productId" name="qprod" required>
+            <option value="">Producto…</option>
+            @for (p of products(); track p.id) {
+              <option [value]="p.id">{{ p.sku }} — {{ p.name }}</option>
+            }
+          </select>
+          <select [(ngModel)]="newQuality.type" name="qtype">
+            <option>Recepcion</option><option>Produccion</option>
+          </select>
+          <input [(ngModel)]="newQuality.reference" name="qref" placeholder="Ref (OC/OP)" style="width:110px" />
+          <input [(ngModel)]="newQuality.quantity" name="qqty" type="number" min="0.01" step="0.01" placeholder="Cant." style="width:80px" required />
+          <input [(ngModel)]="newQuality.inspector" name="qinsp" placeholder="Inspector" style="width:110px" />
+          <input [(ngModel)]="newQuality.notes" name="qnotes" placeholder="Notas" />
+          <button type="submit">Registrar inspección</button>
+        </form>
+        <table>
+          <thead><tr><th>N°</th><th>Producto</th><th>Tipo</th><th>Ref.</th><th class="num">Cant.</th><th>Inspector</th><th>Resultado</th><th>Notas</th><th></th></tr></thead>
+          <tbody>
+            @for (c of pg.slice('qualityChecks', qualityChecks()); track c.id) {
+              <tr>
+                <td>{{ c.number }}</td>
+                <td>{{ c.product?.name }}</td>
+                <td><span class="badge">{{ c.type }}</span></td>
+                <td>{{ c.reference }}</td>
+                <td class="num">{{ c.quantity }}</td>
+                <td>{{ c.inspector }}</td>
+                <td><span class="badge" [class.ok]="c.result === 'Passed'" [class.del]="c.result === 'Failed'" [class.warn]="c.result === 'Pending'">{{ c.result }}</span></td>
+                <td>{{ c.notes }}</td>
+                <td>
+                  @if (c.result === 'Pending') {
+                    <button class="btn-ok" (click)="resolveQuality(c, true)">Aprobar</button>
+                    <button class="btn-del" (click)="resolveQuality(c, false)">Rechazar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="qualityChecks" [total]="qualityChecks().length" />
       }
 
       @if (tab() === 'Proveedores') {
@@ -661,7 +709,7 @@ export class Logistics implements OnInit {
 
   private readonly tenant = inject(TenantService);
   protected readonly tabs = computed(() => {
-    const t = ['Operaciones', 'Productos', 'Almacenes y Stock', 'Ubicaciones', 'Conteo', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Kardex', 'Mantenimiento'];
+    const t = ['Operaciones', 'Productos', 'Almacenes y Stock', 'Ubicaciones', 'Conteo', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Kardex', 'Calidad', 'Mantenimiento'];
     if (this.tenant.isModuleEnabled('manufacturing')) t.push('Producción');
     return t;
   });
@@ -688,6 +736,8 @@ export class Logistics implements OnInit {
   protected readonly maintOrders = signal<MaintenanceOrder[]>([]);
   protected newAsset = { code: '', name: '', serialNo: '', warehouseId: '' };
   protected newMaintOrder = { assetId: '', type: 'Preventivo', description: '', scheduledAtUtc: '', technician: '' };
+  protected readonly qualityChecks = signal<QualityCheck[]>([]);
+  protected newQuality = { productId: '', type: 'Recepcion', reference: '', quantity: 1, inspector: '', notes: '' };
   protected newTransfer = { fromWarehouseId: '', toWarehouseId: '', productId: '', quantity: 1 };
   protected receiveWarehouse: Record<string, string> = {};
 
@@ -716,6 +766,7 @@ export class Logistics implements OnInit {
     this.http.get<Location[]>('/logistics/api/locations').subscribe((x) => this.locations.set(x));
     this.http.get<Asset[]>('/logistics/api/maintenance/assets').subscribe((x) => this.assets.set(x));
     this.http.get<MaintenanceOrder[]>('/logistics/api/maintenance/orders').subscribe((x) => this.maintOrders.set(x));
+    this.http.get<QualityCheck[]>('/logistics/api/quality').subscribe((x) => this.qualityChecks.set(x));
   }
 
   protected warehouseName(id: string): string {
@@ -938,6 +989,23 @@ export class Logistics implements OnInit {
 
   protected cancelMaintOrder(o: MaintenanceOrder): void {
     this.http.post(`/logistics/api/maintenance/orders/${o.id}/cancel`, {}).subscribe(() => this.loadAll());
+  }
+
+  protected createQuality(): void {
+    if (!this.newQuality.productId) return;
+    this.http.post<QualityCheck>('/logistics/api/quality', {
+      ...this.newQuality, reference: this.newQuality.reference || null,
+    }).subscribe((x) => {
+      this.qualityChecks.update((l) => [x, ...l]);
+      this.newQuality = { productId: '', type: 'Recepcion', reference: '', quantity: 1, inspector: '', notes: '' };
+      this.loadAll();
+    });
+  }
+
+  protected resolveQuality(c: QualityCheck, pass: boolean): void {
+    const notes = prompt(pass ? 'Observaciones (opcional):' : 'Motivo del rechazo:') ?? '';
+    this.http.post(`/logistics/api/quality/${c.id}/${pass ? 'pass' : 'fail'}`, { notes })
+      .subscribe(() => this.loadAll());
   }
 
   protected loadKardex(): void {

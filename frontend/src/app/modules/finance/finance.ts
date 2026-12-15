@@ -15,6 +15,8 @@ interface Payable {
   detractionAmount: number; netPayableAmount: number;
 }
 interface AgingBucket { bucket: string; total: number; count: number; }
+interface CashFlowBucket { weekStart: string; inflow: number; outflow: number; net: number; }
+interface CashFlowProjection { from: string; weeks: number; buckets: CashFlowBucket[]; }
 interface ProjectSummary {
   id: string; code: string; name: string; status: string;
   budget: number; totalCost: number; remaining: number; executedPercent: number;
@@ -145,6 +147,25 @@ interface ExchangeRate {
         <erp-pager [pg]="pg" key="detractions" [total]="detractions().length" />
       }
 
+      @if (tab() === 'Flujo de Caja') {
+        <p class="hint">Proyección semanal: cobros esperados (CxC por vencer) menos pagos (CxP), acumulado sobre el saldo actual de caja y bancos ({{ cashBalance() | number: '1.2-2' }}).</p>
+        <table>
+          <thead><tr><th>Semana</th><th class="num">Cobros</th><th class="num">Pagos</th><th class="num">Neto</th><th class="num">Acumulado</th></tr></thead>
+          <tbody>
+            @for (w of pg.slice('cashflow', cashflow()); track w.weekStart; let i = $index) {
+              <tr>
+                <td>{{ w.weekStart | date: 'dd/MM/yyyy' }}</td>
+                <td class="num"><span class="badge ok">{{ w.inflow | number: '1.2-2' }}</span></td>
+                <td class="num"><span class="badge del">{{ w.outflow | number: '1.2-2' }}</span></td>
+                <td class="num"><strong>{{ w.net | number: '1.2-2' }}</strong></td>
+                <td class="num">{{ cumulative(i) | number: '1.2-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="cashflow" [total]="cashflow().length" />
+      }
+
       @if (tab() === 'Proyectos') {
         <form class="inline-form" (ngSubmit)="createProject()">
           <input [(ngModel)]="newProject.code" name="code" placeholder="Código" required />
@@ -233,11 +254,13 @@ interface ExchangeRate {
 export class Finance implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
-  readonly tabs = ['Cuentas por Cobrar', 'Cuentas por Pagar', 'Detracciones', 'Proyectos', 'Presupuestos', 'Tipos de Cambio'];
+  readonly tabs = ['Cuentas por Cobrar', 'Cuentas por Pagar', 'Detracciones', 'Flujo de Caja', 'Proyectos', 'Presupuestos', 'Tipos de Cambio'];
   readonly tab = signal('Cuentas por Cobrar');
   readonly receivables = signal<Receivable[]>([]);
   readonly payables = signal<Payable[]>([]);
   readonly detractions = signal<Payable[]>([]);
+  readonly cashflow = signal<CashFlowBucket[]>([]);
+  readonly cashBalance = signal(0);
   readonly aging = signal<AgingBucket[]>([]);
   readonly projectSummary = signal<ProjectSummary[]>([]);
   readonly budgets = signal<Budget[]>([]);
@@ -258,10 +281,18 @@ export class Finance implements OnInit {
     this.http.get<Receivable[]>('/finance/api/receivables').subscribe((r) => this.receivables.set(r));
     this.http.get<Payable[]>('/finance/api/payables').subscribe((p) => this.payables.set(p));
     this.http.get<Payable[]>('/finance/api/payables/detractions').subscribe((p) => this.detractions.set(p));
+    this.http.get<CashFlowProjection>('/finance/api/cashflow/projection?weeks=8')
+      .subscribe((x) => this.cashflow.set(x.buckets));
+    this.http.get<{ balance: number }[]>('/treasury/api/bankaccounts')
+      .subscribe((b) => this.cashBalance.set(b.reduce((s, x) => s + x.balance, 0)));
     this.http.get<AgingBucket[]>('/finance/api/receivables/aging').subscribe((a) => this.aging.set(a));
     this.http.get<ProjectSummary[]>('/finance/api/projects/summary').subscribe((s) => this.projectSummary.set(s));
     this.http.get<Budget[]>('/finance/api/budgets').subscribe((b) => this.budgets.set(b));
     this.http.get<ExchangeRate[]>('/finance/api/exchangerates').subscribe((r) => this.rates.set(r));
+  }
+
+  cumulative(index: number): number {
+    return this.cashBalance() + this.cashflow().slice(0, index + 1).reduce((s, b) => s + b.net, 0);
   }
 
   createPayable(): void {

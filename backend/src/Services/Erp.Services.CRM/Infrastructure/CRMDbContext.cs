@@ -20,6 +20,7 @@ public class CRMDbContext : ErpDbContext
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Activity> Activities => Set<Activity>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<Campaign> Campaigns => Set<Campaign>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -62,6 +62,11 @@ interface Ticket {
   customerName?: string; priority: string; status: string;
   assignedTo?: string; resolution?: string;
 }
+interface Campaign {
+  id: string; name: string; channel: string; audience: string;
+  subject: string; message?: string; status: string;
+  sentCount: number; sentAtUtc?: string;
+}
 
 const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
 
@@ -351,6 +356,46 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
         </table>
         <erp-pager [pg]="pg" key="tickets" [total]="tickets().length" />
       }
+
+      @if (tab() === 'Campañas') {
+        <form class="inline-form" (ngSubmit)="createCampaign()">
+          <input [(ngModel)]="newCampaign.name" name="mname" placeholder="Nombre de campaña" required />
+          <select [(ngModel)]="newCampaign.channel" name="mchan">
+            <option>Email</option><option>SMS</option><option>WhatsApp</option>
+          </select>
+          <select [(ngModel)]="newCampaign.audience" name="maud">
+            <option value="All">Todos</option><option value="Leads">Leads</option>
+            <option value="Prospects">Prospects</option><option value="Clients">Clientes</option>
+          </select>
+          <input [(ngModel)]="newCampaign.subject" name="msubj" placeholder="Asunto" required />
+          <input [(ngModel)]="newCampaign.message" name="mmsg" placeholder="Mensaje" />
+          <button type="submit">Crear campaña</button>
+        </form>
+        <table>
+          <thead><tr><th>Campaña</th><th>Canal</th><th>Segmento</th><th>Asunto</th><th class="num">Enviados</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (c of pg.slice('campaigns', campaigns()); track c.id) {
+              <tr>
+                <td>{{ c.name }}</td>
+                <td><span class="badge">{{ c.channel }}</span></td>
+                <td>{{ c.audience }}</td>
+                <td>{{ c.subject }}</td>
+                <td class="num">{{ c.sentCount }}</td>
+                <td><span class="badge" [class.ok]="c.status === 'Sent'" [class.warn]="c.status === 'Draft'">{{ c.status }}</span></td>
+                <td>
+                  @if (c.status === 'Draft') {
+                    <button class="btn-ok" (click)="sendCampaign(c)">Enviar</button>
+                  }
+                  @if (c.status === 'Sent') {
+                    <button (click)="finishCampaign(c)">Finalizar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="campaigns" [total]="campaigns().length" />
+      }
     </section>
   `,
   // Estilos compartidos en styles.scss global; aquí solo los del board y WhatsApp
@@ -378,7 +423,7 @@ export class Crm implements OnInit {
     t.push('Pipeline');
     if (this.tenant.isModuleEnabled('properties')) t.push('Alquileres', 'Reservas');
     if (this.tenant.isModuleEnabled('whatsapp')) t.push('Conversaciones');
-    t.push('Actividades', 'Tickets');
+    t.push('Actividades', 'Tickets', 'Campañas');
     return t;
   });
   protected readonly tab = signal('Clientes');
@@ -393,6 +438,8 @@ export class Crm implements OnInit {
   protected readonly tickets = signal<Ticket[]>([]);
   protected newActivity = { type: 'Tarea', subject: '', customerId: '', dueAtUtc: '', assignedTo: '' };
   protected newTicket = { subject: '', description: '', customerId: '', priority: 'Media' };
+  protected readonly campaigns = signal<Campaign[]>([]);
+  protected newCampaign = { name: '', channel: 'Email', audience: 'All', subject: '', message: '' };
   protected agentInput: Record<string, string> = {};
   protected newRental = { propertyId: '', customerId: '', startDate: '', endDate: '', monthlyRent: 0 };
   protected newReservation = { propertyId: '', customerId: '', daysValid: 3 };
@@ -442,6 +489,24 @@ export class Crm implements OnInit {
   protected closeTicket(t: Ticket): void {
     this.http.post(`/crm/api/tickets/${t.id}/close`, {}).subscribe(() => this.loadAll());
   }
+
+  protected createCampaign(): void {
+    this.http.post<Campaign>('/crm/api/campaigns', this.newCampaign).subscribe((c) => {
+      this.campaigns.update((l) => [c, ...l]);
+      this.newCampaign = { name: '', channel: 'Email', audience: 'All', subject: '', message: '' };
+    });
+  }
+
+  protected sendCampaign(c: Campaign): void {
+    this.http.post<Campaign>(`/crm/api/campaigns/${c.id}/send`, {}).subscribe({
+      next: () => this.loadAll(),
+      error: (e) => alert(e.error?.error ?? 'Error al enviar'),
+    });
+  }
+
+  protected finishCampaign(c: Campaign): void {
+    this.http.post(`/crm/api/campaigns/${c.id}/finish`, {}).subscribe(() => this.loadAll());
+  }
   protected newProperty = { code: '', title: '', address: '', price: 0, type: 'Casa', status: 'Available', currency: 'USD' };
 
   ngOnInit(): void {
@@ -481,6 +546,7 @@ export class Crm implements OnInit {
     this.http.get<Reservation[]>('/crm/api/reservations').subscribe((r) => this.reservations.set(r));
     this.http.get<CrmActivity[]>('/crm/api/activities').subscribe((a) => this.activities.set(a));
     this.http.get<Ticket[]>('/crm/api/tickets').subscribe((t) => this.tickets.set(t));
+    this.http.get<Campaign[]>('/crm/api/campaigns').subscribe((c) => this.campaigns.set(c));
   }
 
   protected createReservation(): void {

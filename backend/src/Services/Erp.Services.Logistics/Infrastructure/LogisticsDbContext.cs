@@ -30,6 +30,7 @@ public class LogisticsDbContext : ErpDbContext
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<MaintenanceOrder> MaintenanceOrders => Set<MaintenanceOrder>();
+    public DbSet<QualityCheck> QualityChecks => Set<QualityCheck>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

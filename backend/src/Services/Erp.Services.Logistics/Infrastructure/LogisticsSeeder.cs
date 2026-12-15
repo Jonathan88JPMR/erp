@@ -36,6 +36,29 @@ public static class LogisticsSeeder
             }
         }
 
+        if (!await db.QualityChecks.AnyAsync())
+        {
+            var prod = await db.Products.FirstOrDefaultAsync();
+            if (prod is not null)
+            {
+                var qc1 = new QualityCheck
+                {
+                    Number = "QC-000001", ProductId = prod.Id, Type = "Recepcion",
+                    Reference = "OC-000001", Quantity = 20, Inspector = "Calidad",
+                    TenantId = DemoTenantId
+                };
+                qc1.SetResult("Passed", "Muestra aprobada sin observaciones");
+                db.QualityChecks.AddRange(qc1,
+                    new QualityCheck
+                    {
+                        Number = "QC-000002", ProductId = prod.Id, Type = "Produccion",
+                        Reference = "OP-000001", Quantity = 50, Inspector = "Calidad",
+                        TenantId = DemoTenantId
+                    });
+                await db.SaveChangesAsync();
+            }
+        }
+
         if (!await db.Suppliers.AnyAsync())
         {
             db.Suppliers.AddRange(

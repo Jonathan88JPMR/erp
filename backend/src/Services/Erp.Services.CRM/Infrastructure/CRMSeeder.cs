@@ -23,6 +23,12 @@ public static class CRMSeeder
                 Description = "El cliente reporta que recibió dos veces la factura F001-00000001",
                 CustomerName = "Constructora Andina S.A.C.", Priority = "Alta", TenantId = DemoTenantId
             });
+            db.Campaigns.Add(new Campaign
+            {
+                Name = "Promoción fin de año", Channel = "Email", Audience = "Clients",
+                Subject = "Descuentos exclusivos diciembre", Status = "Draft",
+                TenantId = DemoTenantId
+            });
             await db.SaveChangesAsync();
         }
 

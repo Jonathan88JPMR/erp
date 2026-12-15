@@ -47,6 +47,11 @@ interface LegalDoc {
   signedAtUtc?: string; expiresAtUtc?: string; amount?: number;
   status: string; notes?: string;
 }
+interface StoredDoc {
+  id: string; name: string; category: string; contentType: string;
+  size: number; entityName?: string; entityId?: string;
+  uploadedBy?: string; createdAtUtc: string;
+}
 
 @Component({
   selector: 'app-systems',
@@ -432,6 +437,39 @@ interface LegalDoc {
         </table>
         <erp-pager [pg]="pg" key="legalDocs" [total]="legalDocs().length" />
       }
+
+      @if (tab() === 'Documentos') {
+        <form class="inline-form">
+          <input type="file" (change)="onDocFile($event)" name="docfile" />
+          <input [(ngModel)]="newDoc.name" name="dname" placeholder="Nombre" />
+          <select [(ngModel)]="newDoc.category" name="dcat">
+            <option>General</option><option>Contrato</option><option>Factura</option>
+            <option>Plano</option><option>Certificado</option><option>Otro</option>
+          </select>
+          <input [(ngModel)]="newDoc.entityName" name="dent" placeholder="Entidad (Customer)" style="width:140px" />
+          <input [(ngModel)]="newDoc.entityId" name="deid" placeholder="Id/Ref" style="width:130px" />
+          <button type="button" (click)="uploadDoc()" [disabled]="!newDoc.dataBase64">Subir</button>
+        </form>
+        <table>
+          <thead><tr><th>Nombre</th><th>Categoría</th><th class="num">Tamaño</th><th>Vínculo</th><th>Subido</th><th></th></tr></thead>
+          <tbody>
+            @for (d of pg.slice('documents', documents()); track d.id) {
+              <tr>
+                <td>{{ d.name }}</td>
+                <td><span class="badge">{{ d.category }}</span></td>
+                <td class="num">{{ formatSize(d.size) }}</td>
+                <td>{{ d.entityName }} {{ d.entityId }}</td>
+                <td>{{ d.createdAtUtc | date: 'dd/MM/yy HH:mm' }}</td>
+                <td>
+                  <button (click)="downloadDoc(d)">Descargar</button>
+                  <button class="btn-del" (click)="deleteDoc(d)">Eliminar</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="documents" [total]="documents().length" />
+      }
     </section>
   `,
   // Estilos compartidos en styles.scss global; solo los de checkboxes de flags
@@ -446,7 +484,7 @@ export class Systems implements OnInit {
   protected readonly pg = new Pagers();
   private readonly tenant = inject(TenantService);
 
-  protected readonly tabs = ['Auditoría', 'Notificaciones', 'Aprobaciones', 'Usuarios', 'Roles', 'Empresas', 'Legal'];
+  protected readonly tabs = ['Auditoría', 'Notificaciones', 'Aprobaciones', 'Usuarios', 'Roles', 'Empresas', 'Legal', 'Documentos'];
   protected readonly tab = signal('Auditoría');
   protected readonly auditLogs = signal<AuditLog[]>([]);
   protected readonly notifications = signal<Notification[]>([]);
@@ -483,6 +521,8 @@ export class Systems implements OnInit {
   protected newField = { entityName: '', fieldName: '', label: '', dataType: 'text', options: '', isRequired: false };
   protected readonly legalDocs = signal<LegalDoc[]>([]);
   protected newLegal = { type: 'Contrato', title: '', counterparty: '', expiresAtUtc: '', amount: 0, notes: '' };
+  protected readonly documents = signal<StoredDoc[]>([]);
+  protected newDoc = { name: '', category: 'General', entityName: '', entityId: '', contentType: '', dataBase64: '' };
 
   ngOnInit(): void {
     this.loadAudit();
@@ -508,6 +548,59 @@ export class Systems implements OnInit {
       .subscribe((x) => this.customFields.set(x));
     this.http.get<LegalDoc[]>('/systems/api/legal')
       .subscribe((x) => this.legalDocs.set(x));
+    this.http.get<StoredDoc[]>('/systems/api/documents')
+      .subscribe((x) => this.documents.set(x));
+  }
+
+  protected onDocFile(ev: Event): void {
+    const file = (ev.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    this.newDoc.contentType = file.type || 'application/octet-stream';
+    if (!this.newDoc.name) this.newDoc.name = file.name;
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.newDoc.dataBase64 = (reader.result as string).split(',')[1] ?? '';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  protected uploadDoc(): void {
+    if (!this.newDoc.dataBase64) return;
+    this.http.post('/systems/api/documents', {
+      name: this.newDoc.name, category: this.newDoc.category,
+      contentType: this.newDoc.contentType, dataBase64: this.newDoc.dataBase64,
+      entityName: this.newDoc.entityName || null, entityId: this.newDoc.entityId || null,
+      uploadedBy: null,
+    }).subscribe({
+      next: () => {
+        this.newDoc = { name: '', category: 'General', entityName: '', entityId: '', contentType: '', dataBase64: '' };
+        this.http.get<StoredDoc[]>('/systems/api/documents').subscribe((x) => this.documents.set(x));
+      },
+      error: (e) => alert(e.error?.error ?? 'Error al subir'),
+    });
+  }
+
+  protected downloadDoc(d: StoredDoc): void {
+    this.http.get(`/systems/api/documents/${d.id}`, { responseType: 'blob' }).subscribe((blob) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = d.name;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  protected deleteDoc(d: StoredDoc): void {
+    if (!confirm(`Eliminar el documento "${d.name}"?`)) return;
+    this.http.delete(`/systems/api/documents/${d.id}`).subscribe(() => {
+      this.documents.update((l) => l.filter((x) => x.id !== d.id));
+    });
+  }
+
+  protected formatSize(bytes: number): string {
+    if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
+    return `${Math.ceil(bytes / 1024)} KB`;
   }
 
   protected createLegal(): void {
