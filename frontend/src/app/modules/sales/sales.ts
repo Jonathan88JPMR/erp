@@ -1,5 +1,5 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Pager, Pagers } from '../../shared/pager';
@@ -43,6 +43,19 @@ interface TaxRule {
   name: string;
   rate: number;
 }
+interface ElectronicDoc {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  documentType: string;
+  customerName: string;
+  provider: string;
+  status: string;
+  responseCode: string;
+  responseDescription: string;
+  ticket?: string;
+  sentAtUtc?: string;
+}
 interface Product {
   id: string;
   sku: string;
@@ -59,7 +72,7 @@ interface PosLine {
 
 @Component({
   selector: 'app-sales',
-  imports: [FormsModule, DecimalPipe, Pager],
+  imports: [FormsModule, DecimalPipe, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>Ventas</h2>
@@ -172,6 +185,55 @@ interface PosLine {
         <erp-pager [pg]="pg" key="invoices" [total]="invoices().length" />
       }
 
+      @if (tab() === 'SUNAT') {
+        <h3>Pendientes de envío</h3>
+        <p class="hint">Comprobantes emitidos aún no enviados a SUNAT/OSE.</p>
+        <table>
+          <thead><tr><th>Número</th><th>Tipo</th><th>Cliente</th><th>Total</th><th></th></tr></thead>
+          <tbody>
+            @for (i of pendingSunat(); track i.id) {
+              <tr>
+                <td>{{ i.number }}</td>
+                <td>{{ i.documentType }}</td>
+                <td>{{ i.customerName }}</td>
+                <td>{{ i.total | number: '1.2-2' }}</td>
+                <td><button class="btn-ok" (click)="sendToSunat(i)">Enviar a SUNAT</button></td>
+              </tr>
+            }
+            @empty {
+              <tr><td colspan="5"><span class="empty">Sin pendientes</span></td></tr>
+            }
+          </tbody>
+        </table>
+
+        <h3>Documentos electrónicos</h3>
+        <table>
+          <thead><tr><th>Comprobante</th><th>Tipo</th><th>Cliente</th><th>Proveedor</th><th>Estado</th><th>Respuesta</th><th>Enviado</th><th></th></tr></thead>
+          <tbody>
+            @for (d of pg.slice('edocs', electronicDocs()); track d.id) {
+              <tr>
+                <td>{{ d.invoiceNumber }}</td>
+                <td>{{ d.documentType }}</td>
+                <td>{{ d.customerName }}</td>
+                <td><span class="badge">{{ d.provider }}</span></td>
+                <td>
+                  <span class="badge" [class.ok]="d.status === 'Accepted'" [class.del]="d.status === 'Rejected' || d.status === 'Error'">{{ d.status }}</span>
+                </td>
+                <td>{{ d.responseCode }} {{ d.responseDescription }}</td>
+                <td>{{ d.sentAtUtc | date: 'dd/MM/yy HH:mm' }}</td>
+                <td>
+                  <button (click)="downloadXml(d)">XML</button>
+                  @if (d.status !== 'Accepted') {
+                    <button (click)="sendToSunat({ id: d.invoiceId })">Reenviar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="edocs" [total]="electronicDocs().length" />
+      }
+
       @if (tab() === 'POS') {
         <form class="inline-form" (ngSubmit)="addPosLine()">
           <select [(ngModel)]="posProductId" name="pprod" (change)="posProductChanged()">
@@ -229,7 +291,7 @@ interface PosLine {
 export class Sales implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
-  readonly tabs = ['Cotizaciones', 'Pedidos', 'Comprobantes', 'POS'];
+  readonly tabs = ['Cotizaciones', 'Pedidos', 'Comprobantes', 'SUNAT', 'POS'];
   readonly tab = signal('Cotizaciones');
   readonly quotes = signal<Quote[]>([]);
   readonly orders = signal<SalesOrder[]>([]);
@@ -237,6 +299,14 @@ export class Sales implements OnInit {
   readonly taxes = signal<TaxRule[]>([]);
   readonly products = signal<Product[]>([]);
   readonly posLines = signal<PosLine[]>([]);
+  readonly electronicDocs = signal<ElectronicDoc[]>([]);
+
+  /** Facturas emitidas cuyo documento electrónico aún no está aceptado. */
+  readonly pendingSunat = computed(() => {
+    const accepted = new Set(
+      this.electronicDocs().filter((d) => d.status === 'Accepted').map((d) => d.invoiceId));
+    return this.invoices().filter((i) => i.status === 'Issued' && !accepted.has(i.id));
+  });
   posProductId = '';
   posLine: PosLine = { description: '', quantity: 1, unitPrice: 0, taxCode: 'GRAVADA' };
   posCustomer = '';
@@ -253,6 +323,26 @@ export class Sales implements OnInit {
     this.http.get<Quote[]>('/sales/api/quotes').subscribe((q) => this.quotes.set(q));
     this.http.get<SalesOrder[]>('/sales/api/salesorders').subscribe((o) => this.orders.set(o));
     this.http.get<Invoice[]>('/sales/api/invoices').subscribe((i) => this.invoices.set(i));
+    this.http.get<ElectronicDoc[]>('/sales/api/einvoicing').subscribe((d) => this.electronicDocs.set(d));
+  }
+
+  sendToSunat(i: { id: string }): void {
+    this.http.post(`/sales/api/einvoicing/${i.id}/send`, {}).subscribe({
+      next: () => this.load(),
+      error: (e) => alert(e.error?.error ?? 'Error al enviar a SUNAT'),
+    });
+  }
+
+  downloadXml(d: ElectronicDoc): void {
+    this.http.get(`/sales/api/einvoicing/${d.invoiceId}/xml`, { responseType: 'text' })
+      .subscribe((xml) => {
+        const url = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${d.invoiceNumber || 'documento'}.xml`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
   }
 
   posProductChanged(): void {

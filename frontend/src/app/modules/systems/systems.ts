@@ -283,6 +283,27 @@ interface Branch {
           <p class="hint">Vista previa:</p>
           <img [src]="branding.logoData" alt="logo" style="max-height:60px;background:#fff;padding:0.3rem;border:1px solid #e2e8f0;border-radius:0.4rem" />
         }
+
+        <h3>Parámetros operativos</h3>
+        <p class="hint">Impuestos, series de comprobantes, costeo y credenciales SUNAT por empresa.</p>
+        <form class="inline-form" (ngSubmit)="saveParameters()">
+          <select [(ngModel)]="params.companyId" name="pcompany" required (change)="loadParameters()">
+            <option value="">— empresa —</option>
+            @for (c of companies(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="params.taxRate" name="prate" type="number" step="0.01" placeholder="Tasa imp. (0.18)" style="width:120px" title="Tasa de impuesto" />
+          <input [(ngModel)]="params.taxName" name="ptax" placeholder="Impuesto (IGV)" style="width:100px" title="Nombre impuesto" />
+          <select [(ngModel)]="params.costingMethod" name="pcost" title="Método de costeo">
+            <option value="">— costeo —</option><option>PEPS</option><option>UEPS</option><option>Promedio</option>
+          </select>
+          <input [(ngModel)]="params.invoiceSeries" name="piser" placeholder="Serie factura (F001)" style="width:110px" />
+          <input [(ngModel)]="params.receiptSeries" name="pser2" placeholder="Serie boleta (B001)" style="width:110px" />
+          <input [(ngModel)]="params.sunatRuc" name="psruc" placeholder="RUC SUNAT" style="width:120px" />
+          <input [(ngModel)]="params.sunatBusinessName" name="psname" placeholder="Razón social SUNAT" />
+          <button type="submit">Guardar parámetros</button>
+        </form>
       }
     </section>
   `,
@@ -313,6 +334,9 @@ export class Systems implements OnInit {
   protected newBranch = { companyId: '', name: '', address: '' };
   protected branding = { companyId: '', displayName: '', logoData: '',
     primaryColor: '#4f46e5', secondaryColor: '#0ea5e9' };
+  protected params = { companyId: '', taxRate: '', taxName: '', costingMethod: '',
+    invoiceSeries: '', receiptSeries: '', sunatRuc: '', sunatBusinessName: '' };
+  private rawParameters: Record<string, unknown> = {};
 
   ngOnInit(): void {
     this.loadAudit();
@@ -383,6 +407,45 @@ export class Systems implements OnInit {
         this.tenant.loadCompanies(); // reaplica colores si es la empresa activa
         alert('Marca guardada');
       });
+  }
+
+  protected loadParameters(): void {
+    this.http
+      .get<{ parameters: string }>(`/tenant/api/companies/${this.params.companyId}/parameters`)
+      .subscribe((res) => {
+        let p: Record<string, unknown> = {};
+        try { p = JSON.parse(res.parameters || '{}'); } catch { /* JSON inválido: se reemplaza */ }
+        this.rawParameters = p;
+        this.params = {
+          companyId: this.params.companyId,
+          taxRate: p['taxRate']?.toString() ?? '',
+          taxName: (p['taxName'] as string) ?? '',
+          costingMethod: (p['costingMethod'] as string) ?? '',
+          invoiceSeries: (p['invoiceSeries'] as string) ?? '',
+          receiptSeries: (p['receiptSeries'] as string) ?? '',
+          sunatRuc: (p['sunatRuc'] as string) ?? '',
+          sunatBusinessName: (p['sunatBusinessName'] as string) ?? '',
+        };
+      });
+  }
+
+  protected saveParameters(): void {
+    const merged = { ...this.rawParameters };
+    const put = (k: string, v: string) => { if (v !== '') merged[k] = v === this.params.taxRate && k === 'taxRate' ? parseFloat(v) : v; };
+    if (this.params.taxRate !== '') merged['taxRate'] = parseFloat(this.params.taxRate);
+    put('taxName', this.params.taxName);
+    put('costingMethod', this.params.costingMethod);
+    put('invoiceSeries', this.params.invoiceSeries);
+    put('receiptSeries', this.params.receiptSeries);
+    put('sunatRuc', this.params.sunatRuc);
+    put('sunatBusinessName', this.params.sunatBusinessName);
+    // El backend espera [FromBody] string → el JSON de parámetros como literal
+    // string JSON (doble codificación).
+    const body = JSON.stringify(JSON.stringify(merged));
+    this.http
+      .put(`/tenant/api/companies/${this.params.companyId}/parameters`, body,
+        { headers: { 'Content-Type': 'application/json' } })
+      .subscribe(() => alert('Parámetros guardados'));
   }
 
   protected loadUsers(): void {

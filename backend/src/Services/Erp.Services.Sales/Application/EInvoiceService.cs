@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Services.Sales.Application;
 
 /// <summary>Orquesta la emisión electrónica: UBL → proveedor → ElectronicDocument + estado en la factura.</summary>
-public class EInvoiceService(SalesDbContext db, IEInvoiceProvider provider, IConfiguration configuration)
+public class EInvoiceService(SalesDbContext db, IEInvoiceProvider provider, IConfiguration configuration,
+    Erp.Infrastructure.Tenancy.ICompanyParameters companyParameters)
 {
     public async Task<ElectronicDocument> SendAsync(Guid invoiceId, CancellationToken ct)
     {
@@ -18,8 +19,12 @@ public class EInvoiceService(SalesDbContext db, IEInvoiceProvider provider, ICon
         if (existing is { Status: "Accepted" })
             return existing; // idempotente: ya está en SUNAT
 
-        var ruc = configuration["Sunat:Ruc"] ?? string.Empty;
-        var name = configuration["Sunat:BusinessName"] ?? "Empresa";
+        // Credenciales SUNAT por empresa (Company.Parameters en Tenant) con
+        // fallback a la configuración global del servicio.
+        var ruc = await companyParameters.GetStringAsync("sunatRuc", ct)
+            ?? configuration["Sunat:Ruc"] ?? string.Empty;
+        var name = await companyParameters.GetStringAsync("sunatBusinessName", ct)
+            ?? configuration["Sunat:BusinessName"] ?? "Empresa";
         var xml = UblInvoiceBuilder.Build(invoice, ruc, name);
 
         // Firma digital del XML si hay certificado .pfx configurado (producción).
