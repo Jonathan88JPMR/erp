@@ -30,6 +30,12 @@ interface DispatchGuide {
 interface StockMovement {
   id: string; type: string; quantity: number; unitCost?: number; reference: string; date: string;
 }
+interface PhysicalCount {
+  id: string; number: string; warehouseId: string; warehouse?: { name: string };
+  status: string; notes?: string;
+  lines: { id: string; productId: string; product?: { name: string; sku: string };
+    systemQuantity: number; countedQuantity: number; difference: number }[];
+}
 interface WarehouseTransfer {
   id: string; number: string; fromWarehouseId: string; toWarehouseId: string;
   status: string; notes?: string;
@@ -365,6 +371,81 @@ interface WarehouseTransfer {
         <erp-pager [pg]="pg" key="kardex" [total]="kardex().length" />
       }
 
+      @if (tab() === 'Conteo') {
+        <form class="inline-form" (ngSubmit)="createCount()">
+          <select [(ngModel)]="newCount.warehouseId" name="cwh" required>
+            <option value="">Almacén…</option>
+            @for (w of warehouses(); track w.id) {
+              <option [value]="w.id">{{ w.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newCount.notes" name="cnotes" placeholder="Notas" />
+          <button type="submit">Iniciar conteo</button>
+        </form>
+        <table>
+          <thead><tr><th>N°</th><th>Almacén</th><th>Items</th><th>Notas</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (c of pg.slice('counts', counts()); track c.id) {
+              <tr>
+                <td>{{ c.number }}</td>
+                <td>{{ c.warehouse?.name }}</td>
+                <td>{{ c.lines.length }}</td>
+                <td>{{ c.notes }}</td>
+                <td><span class="badge" [class.ok]="c.status === 'Applied'" [class.del]="c.status === 'Cancelled'">{{ c.status }}</span></td>
+                <td>
+                  @if (c.status === 'Open') {
+                    <button (click)="openCount(c)">Contar</button>
+                    <button class="btn-del" (click)="cancelCount(c)">Anular</button>
+                  } @else {
+                    <button (click)="openCount(c)">Ver</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="counts" [total]="counts().length" />
+
+        @if (activeCount(); as ac) {
+          <h3>{{ ac.number }} — {{ ac.warehouse?.name }}
+            <span class="badge">{{ ac.status }}</span>
+          </h3>
+          <table>
+            <thead><tr><th>SKU</th><th>Producto</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Dif.</th></tr></thead>
+            <tbody>
+              @for (l of ac.lines; track l.id) {
+                <tr>
+                  <td>{{ l.product?.sku }}</td>
+                  <td>{{ l.product?.name }}</td>
+                  <td class="num">{{ l.systemQuantity }}</td>
+                  <td class="num">
+                    @if (ac.status === 'Open') {
+                      <input type="number" [(ngModel)]="l.countedQuantity" [name]="'cnt-' + l.id" style="width:90px" />
+                    } @else {
+                      {{ l.countedQuantity }}
+                    }
+                  </td>
+                  <td class="num">
+                    @if (l.countedQuantity - l.systemQuantity !== 0) {
+                      <span class="badge" [class.warn]="l.countedQuantity < l.systemQuantity">{{ l.countedQuantity - l.systemQuantity }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (ac.status === 'Open') {
+            <div class="inline-form">
+              <button (click)="saveCountLines()">Guardar conteo</button>
+              <button class="btn-ok" (click)="applyCount()">Aplicar ajustes</button>
+              <button class="btn-del" (click)="activeCount.set(null)">Cerrar</button>
+            </div>
+          } @else {
+            <button (click)="activeCount.set(null)">Cerrar</button>
+          }
+        }
+      }
+
       @if (tab() === 'Producción') {
         <form class="inline-form" (ngSubmit)="createBom()">
           <select [(ngModel)]="newBom.productId" name="bomp" required>
@@ -428,7 +509,7 @@ export class Logistics implements OnInit {
 
   private readonly tenant = inject(TenantService);
   protected readonly tabs = computed(() => {
-    const t = ['Operaciones', 'Productos', 'Almacenes y Stock', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Kardex'];
+    const t = ['Operaciones', 'Productos', 'Almacenes y Stock', 'Conteo', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Kardex'];
     if (this.tenant.isModuleEnabled('manufacturing')) t.push('Producción');
     return t;
   });
@@ -445,6 +526,9 @@ export class Logistics implements OnInit {
     carrierName: '', carrierRuc: '', driverName: '', driverLicense: '', reference: '' };
   protected kardexProductId = '';
   protected readonly kardex = signal<StockMovement[]>([]);
+  protected readonly counts = signal<PhysicalCount[]>([]);
+  protected readonly activeCount = signal<PhysicalCount | null>(null);
+  protected newCount = { warehouseId: '', notes: '' };
   protected newTransfer = { fromWarehouseId: '', toWarehouseId: '', productId: '', quantity: 1 };
   protected receiveWarehouse: Record<string, string> = {};
 
@@ -469,6 +553,7 @@ export class Logistics implements OnInit {
     this.http.get<Supplier[]>('/logistics/api/suppliers').subscribe((x) => this.suppliers.set(x));
     this.http.get<WarehouseTransfer[]>('/logistics/api/transfers').subscribe((x) => this.transfers.set(x));
     this.http.get<DispatchGuide[]>('/logistics/api/dispatchguides').subscribe((x) => this.guides.set(x));
+    this.http.get<PhysicalCount[]>('/logistics/api/physicalcounts').subscribe((x) => this.counts.set(x));
   }
 
   protected warehouseName(id: string): string {
@@ -567,6 +652,53 @@ export class Logistics implements OnInit {
         },
         error: (e) => alert(e.error?.error ?? 'Error al emitir guía'),
       });
+  }
+
+  protected createCount(): void {
+    if (!this.newCount.warehouseId) return;
+    this.http.post<PhysicalCount>('/logistics/api/physicalcounts', this.newCount).subscribe({
+      next: (c) => {
+        this.counts.update((l) => [c, ...l]);
+        this.newCount = { warehouseId: '', notes: '' };
+        this.openCount(c);
+      },
+      error: (e) => alert(e.error?.error ?? 'Error al crear conteo'),
+    });
+  }
+
+  protected openCount(c: PhysicalCount): void {
+    this.http.get<PhysicalCount>(`/logistics/api/physicalcounts/${c.id}`)
+      .subscribe((x) => this.activeCount.set(x));
+  }
+
+  protected saveCountLines(): void {
+    const c = this.activeCount();
+    if (!c) return;
+    this.http.put<PhysicalCount>(`/logistics/api/physicalcounts/${c.id}/lines`, {
+      lines: c.lines.map((l) => ({ productId: l.productId, countedQuantity: Number(l.countedQuantity) })),
+    }).subscribe((x) => this.activeCount.set(x));
+  }
+
+  protected applyCount(): void {
+    const c = this.activeCount();
+    if (!c) return;
+    if (!confirm(`Aplicar el conteo ${c.number} y generar los ajustes de stock?`)) return;
+    this.http.put<PhysicalCount>(`/logistics/api/physicalcounts/${c.id}/lines`, {
+      lines: c.lines.map((l) => ({ productId: l.productId, countedQuantity: Number(l.countedQuantity) })),
+    }).subscribe(() => {
+      this.http.post<PhysicalCount>(`/logistics/api/physicalcounts/${c.id}/apply`, {}).subscribe({
+        next: () => {
+          this.activeCount.set(null);
+          this.loadAll();
+        },
+        error: (e) => alert(e.error?.error ?? 'Error al aplicar conteo'),
+      });
+    });
+  }
+
+  protected cancelCount(c: PhysicalCount): void {
+    this.http.post(`/logistics/api/physicalcounts/${c.id}/cancel`, {})
+      .subscribe(() => this.loadAll());
   }
 
   protected loadKardex(): void {

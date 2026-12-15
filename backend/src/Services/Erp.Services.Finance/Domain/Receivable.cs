@@ -44,4 +44,11 @@ public class Payable : TenantEntity
     public DateTime DueDate { get; set; }
     public string Status { get; set; } = "Pending"; // Pending, Partial, Paid
     public string? SourceEvent { get; set; }
+
+    /// <summary>Detracción (SPOT Perú): % del total a depositar en la cuenta del proveedor en el Banco de la Nación.</summary>
+    public decimal DetractionRate { get; set; }
+    public string? DetractionConstancia { get; set; } // número de constancia de depósito
+    public decimal DetractionAmount => Math.Round(Amount * DetractionRate / 100m, 2);
+    /// <summary>Monto que efectivamente se paga al proveedor (descontando la detracción).</summary>
+    public decimal NetPayableAmount => Amount - DetractionAmount;
 }

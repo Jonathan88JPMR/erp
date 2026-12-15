@@ -52,6 +52,16 @@ interface WaConversation {
   status: string; assignedAgentId?: string;
   messages?: { text: string; direction: string; mediaType: string }[];
 }
+interface CrmActivity {
+  id: string; type: string; subject: string; description?: string;
+  customerName?: string; dueAtUtc?: string; assignedTo?: string;
+  isDone: boolean;
+}
+interface Ticket {
+  id: string; number: string; subject: string; description?: string;
+  customerName?: string; priority: string; status: string;
+  assignedTo?: string; resolution?: string;
+}
 
 const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
 
@@ -255,6 +265,92 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
         </table>
         <erp-pager [pg]="pg" key="reservations" [total]="reservations().length" />
       }
+
+      @if (tab() === 'Actividades') {
+        <form class="inline-form" (ngSubmit)="createActivity()">
+          <select [(ngModel)]="newActivity.type" name="atype">
+            <option>Tarea</option><option>Llamada</option><option>Reunion</option><option>Email</option>
+          </select>
+          <input [(ngModel)]="newActivity.subject" name="asubj" placeholder="Asunto" required />
+          <select [(ngModel)]="newActivity.customerId" name="acust">
+            <option value="">Cliente…</option>
+            @for (c of customers(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newActivity.dueAtUtc" name="adue" type="datetime-local" />
+          <input [(ngModel)]="newActivity.assignedTo" name="aassign" placeholder="Asignado a" style="width:110px" />
+          <button type="submit">Agendar</button>
+        </form>
+        <table>
+          <thead><tr><th>Tipo</th><th>Asunto</th><th>Cliente</th><th>Vence</th><th>Asignado</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (a of pg.slice('activities', activities()); track a.id) {
+              <tr>
+                <td><span class="badge">{{ a.type }}</span></td>
+                <td>{{ a.subject }}</td>
+                <td>{{ a.customerName }}</td>
+                <td>
+                  {{ a.dueAtUtc | date: 'dd/MM/yyyy HH:mm' }}
+                  @if (activityOverdue(a)) {
+                    <span class="badge del">Vencida</span>
+                  }
+                </td>
+                <td>{{ a.assignedTo }}</td>
+                <td><span class="badge" [class.ok]="a.isDone">{{ a.isDone ? 'Hecha' : 'Pendiente' }}</span></td>
+                <td>
+                  @if (!a.isDone) {
+                    <button class="btn-ok" (click)="doneActivity(a)">Hecha</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="activities" [total]="activities().length" />
+      }
+
+      @if (tab() === 'Tickets') {
+        <form class="inline-form" (ngSubmit)="createTicket()">
+          <input [(ngModel)]="newTicket.subject" name="tsubj" placeholder="Asunto" required />
+          <select [(ngModel)]="newTicket.customerId" name="tcust">
+            <option value="">Cliente…</option>
+            @for (c of customers(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+          <select [(ngModel)]="newTicket.priority" name="tprio">
+            <option>Baja</option><option>Media</option><option>Alta</option>
+          </select>
+          <input [(ngModel)]="newTicket.description" name="tdesc" placeholder="Descripción" />
+          <button type="submit">Crear ticket</button>
+        </form>
+        <table>
+          <thead><tr><th>N°</th><th>Asunto</th><th>Cliente</th><th>Prioridad</th><th>Asignado</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (t of pg.slice('tickets', tickets()); track t.id) {
+              <tr>
+                <td>{{ t.number }}</td>
+                <td>{{ t.subject }}</td>
+                <td>{{ t.customerName }}</td>
+                <td><span class="badge" [class.del]="t.priority === 'Alta'" [class.warn]="t.priority === 'Media'">{{ t.priority }}</span></td>
+                <td>{{ t.assignedTo }}</td>
+                <td><span class="badge" [class.ok]="t.status === 'Resolved' || t.status === 'Closed'">{{ t.status }}</span></td>
+                <td>
+                  @if (t.status === 'Open' || t.status === 'InProgress') {
+                    <button (click)="assignTicket(t)">Asignar</button>
+                    <button class="btn-ok" (click)="resolveTicket(t)">Resolver</button>
+                  }
+                  @if (t.status === 'Resolved') {
+                    <button class="btn-del" (click)="closeTicket(t)">Cerrar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="tickets" [total]="tickets().length" />
+      }
     </section>
   `,
   // Estilos compartidos en styles.scss global; aquí solo los del board y WhatsApp
@@ -282,6 +378,7 @@ export class Crm implements OnInit {
     t.push('Pipeline');
     if (this.tenant.isModuleEnabled('properties')) t.push('Alquileres', 'Reservas');
     if (this.tenant.isModuleEnabled('whatsapp')) t.push('Conversaciones');
+    t.push('Actividades', 'Tickets');
     return t;
   });
   protected readonly tab = signal('Clientes');
@@ -292,12 +389,59 @@ export class Crm implements OnInit {
   protected readonly rentals = signal<Rental[]>([]);
   protected readonly conversations = signal<WaConversation[]>([]);
   protected readonly reservations = signal<Reservation[]>([]);
+  protected readonly activities = signal<CrmActivity[]>([]);
+  protected readonly tickets = signal<Ticket[]>([]);
+  protected newActivity = { type: 'Tarea', subject: '', customerId: '', dueAtUtc: '', assignedTo: '' };
+  protected newTicket = { subject: '', description: '', customerId: '', priority: 'Media' };
   protected agentInput: Record<string, string> = {};
   protected newRental = { propertyId: '', customerId: '', startDate: '', endDate: '', monthlyRent: 0 };
   protected newReservation = { propertyId: '', customerId: '', daysValid: 3 };
   protected waText = '';
 
   protected newCustomer = { name: '', phone: '', email: '' };
+
+  protected createActivity(): void {
+    this.http.post<CrmActivity>('/crm/api/activities', {
+      ...this.newActivity,
+      customerId: this.newActivity.customerId || null,
+      dueAtUtc: this.newActivity.dueAtUtc ? new Date(this.newActivity.dueAtUtc).toISOString() : null,
+    }).subscribe((a) => {
+      this.activities.update((l) => [...l, a]);
+      this.newActivity = { type: 'Tarea', subject: '', customerId: '', dueAtUtc: '', assignedTo: '' };
+    });
+  }
+
+  protected doneActivity(a: CrmActivity): void {
+    this.http.post(`/crm/api/activities/${a.id}/done`, {}).subscribe(() => this.loadAll());
+  }
+
+  protected activityOverdue(a: CrmActivity): boolean {
+    return !a.isDone && !!a.dueAtUtc && new Date(a.dueAtUtc).getTime() < Date.now();
+  }
+
+  protected createTicket(): void {
+    this.http.post<Ticket>('/crm/api/tickets', {
+      ...this.newTicket,
+      customerId: this.newTicket.customerId || null,
+    }).subscribe((t) => {
+      this.tickets.update((l) => [t, ...l]);
+      this.newTicket = { subject: '', description: '', customerId: '', priority: 'Media' };
+    });
+  }
+
+  protected assignTicket(t: Ticket): void {
+    const agent = prompt('Asignar a agente:', t.assignedTo ?? 'admin') ?? '';
+    this.http.post(`/crm/api/tickets/${t.id}/assign`, { agent }).subscribe(() => this.loadAll());
+  }
+
+  protected resolveTicket(t: Ticket): void {
+    const resolution = prompt('Resolución:') ?? '';
+    this.http.post(`/crm/api/tickets/${t.id}/resolve`, { resolution }).subscribe(() => this.loadAll());
+  }
+
+  protected closeTicket(t: Ticket): void {
+    this.http.post(`/crm/api/tickets/${t.id}/close`, {}).subscribe(() => this.loadAll());
+  }
   protected newProperty = { code: '', title: '', address: '', price: 0, type: 'Casa', status: 'Available', currency: 'USD' };
 
   ngOnInit(): void {
@@ -335,6 +479,8 @@ export class Crm implements OnInit {
   protected loadRentals(): void {
     this.http.get<Rental[]>('/crm/api/rentals').subscribe((r) => this.rentals.set(r));
     this.http.get<Reservation[]>('/crm/api/reservations').subscribe((r) => this.reservations.set(r));
+    this.http.get<CrmActivity[]>('/crm/api/activities').subscribe((a) => this.activities.set(a));
+    this.http.get<Ticket[]>('/crm/api/tickets').subscribe((t) => this.tickets.set(t));
   }
 
   protected createReservation(): void {

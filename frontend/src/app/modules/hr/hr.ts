@@ -38,6 +38,11 @@ interface SafetyTraining {
   id: string; title: string; topic: string; scheduledAtUtc: string;
   trainerName?: string; attendeeCount: number; status: string;
 }
+interface PerformanceReview {
+  id: string; employeeId: string; employee?: { firstName: string; lastName: string };
+  period: string; score: number; rating: string; goals?: string;
+  comments?: string; reviewer: string; status: string;
+}
 
 @Component({
   selector: 'app-hr',
@@ -235,6 +240,45 @@ interface SafetyTraining {
         <erp-pager [pg]="pg" key="attendances" [total]="attendances().length" />
       }
 
+      @if (tab() === 'Evaluaciones') {
+        <form class="inline-form" (ngSubmit)="createReview()">
+          <select [(ngModel)]="newReview.employeeId" name="remp" required>
+            <option value="">Empleado…</option>
+            @for (e of employees(); track e.id) {
+              <option [value]="e.id">{{ e.firstName }} {{ e.lastName }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newReview.period" name="rper" placeholder="Período (2025-S2)" required style="width:130px" />
+          <input [(ngModel)]="newReview.score" name="rscore" type="number" min="0" max="100" placeholder="Puntaje" style="width:80px" />
+          <input [(ngModel)]="newReview.reviewer" name="rrev" placeholder="Evaluador" />
+          <input [(ngModel)]="newReview.goals" name="rgoals" placeholder="Objetivos" />
+          <input [(ngModel)]="newReview.comments" name="rcomm" placeholder="Comentarios" />
+          <button type="submit">Registrar</button>
+        </form>
+        <table>
+          <thead><tr><th>Empleado</th><th>Período</th><th class="num">Puntaje</th><th>Calificación</th><th>Evaluador</th><th>Objetivos</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (r of pg.slice('reviews', reviews()); track r.id) {
+              <tr>
+                <td>{{ r.employee?.firstName }} {{ r.employee?.lastName }}</td>
+                <td>{{ r.period }}</td>
+                <td class="num">{{ r.score }}</td>
+                <td><span class="badge" [class.ok]="r.score >= 75" [class.warn]="r.score >= 60 && r.score < 75" [class.del]="r.score < 60">{{ r.rating }}</span></td>
+                <td>{{ r.reviewer }}</td>
+                <td>{{ r.goals }}</td>
+                <td><span class="badge" [class.ok]="r.status === 'Approved'">{{ r.status }}</span></td>
+                <td>
+                  @if (r.status === 'Draft') {
+                    <button class="btn-ok" (click)="approveReview(r)">Aprobar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="reviews" [total]="reviews().length" />
+      }
+
       @if (tab() === 'SST') {
         <h3>Incidentes y accidentes</h3>
         <form class="inline-form" (ngSubmit)="createIncident()">
@@ -315,7 +359,7 @@ export class Hr implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
 
-  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia', 'SST'];
+  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia', 'Evaluaciones', 'SST'];
   protected readonly tab = signal('Empleados');
   protected readonly employees = signal<Employee[]>([]);
   protected readonly contracts = signal<Contract[]>([]);
@@ -326,6 +370,8 @@ export class Hr implements OnInit {
   protected readonly balance = signal<VacationBalance | null>(null);
   protected readonly incidents = signal<SafetyIncident[]>([]);
   protected readonly trainings = signal<SafetyTraining[]>([]);
+  protected readonly reviews = signal<PerformanceReview[]>([]);
+  protected newReview = { employeeId: '', period: '', score: 0, goals: '', comments: '', reviewer: '' };
   protected newIncident = { employeeName: '', type: 'Incidente', severity: 'Leve',
     description: '', location: '' };
   protected newTraining = { title: '', topic: '', scheduledAtUtc: '', trainerName: '', attendeeCount: 0 };
@@ -352,6 +398,20 @@ export class Hr implements OnInit {
     this.http.get<PayrollConcept[]>('/hr/api/payrollconcepts').subscribe((x) => this.concepts.set(x));
     this.http.get<SafetyIncident[]>('/hr/api/sst/incidents').subscribe((x) => this.incidents.set(x));
     this.http.get<SafetyTraining[]>('/hr/api/sst/trainings').subscribe((x) => this.trainings.set(x));
+    this.http.get<PerformanceReview[]>('/hr/api/performancereviews').subscribe((x) => this.reviews.set(x));
+  }
+
+  protected createReview(): void {
+    if (!this.newReview.employeeId || !this.newReview.period) return;
+    this.http.post<PerformanceReview>('/hr/api/performancereviews', this.newReview).subscribe((x) => {
+      this.reviews.update((l) => [x, ...l]);
+      this.newReview = { employeeId: '', period: '', score: 0, goals: '', comments: '', reviewer: '' };
+      this.loadAll();
+    });
+  }
+
+  protected approveReview(r: PerformanceReview): void {
+    this.http.post(`/hr/api/performancereviews/${r.id}/approve`, {}).subscribe(() => this.loadAll());
   }
 
   protected createIncident(): void {

@@ -19,6 +19,7 @@ public class HRDbContext : ErpDbContext
     public DbSet<PayrollConcept> PayrollConcepts => Set<PayrollConcept>();
     public DbSet<SafetyIncident> SafetyIncidents => Set<SafetyIncident>();
     public DbSet<SafetyTraining> SafetyTrainings => Set<SafetyTraining>();
+    public DbSet<PerformanceReview> PerformanceReviews => Set<PerformanceReview>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

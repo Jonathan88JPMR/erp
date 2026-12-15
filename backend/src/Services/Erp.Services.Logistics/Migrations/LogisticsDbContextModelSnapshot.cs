@@ -352,6 +352,100 @@ namespace Erp.Services.Logistics.Migrations
                     b.ToTable("InventoryLayers");
                 });
 
+            modelBuilder.Entity("Erp.Services.Logistics.Domain.PhysicalCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CustomFields")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.ToTable("PhysicalCounts");
+                });
+
+            modelBuilder.Entity("Erp.Services.Logistics.Domain.PhysicalCountLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("CountedQuantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CustomFields")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("PhysicalCountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("SystemQuantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PhysicalCountId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("PhysicalCountLines");
+                });
+
             modelBuilder.Entity("Erp.Services.Logistics.Domain.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -887,6 +981,34 @@ namespace Erp.Services.Logistics.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Erp.Services.Logistics.Domain.PhysicalCount", b =>
+                {
+                    b.HasOne("Erp.Services.Logistics.Domain.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("Erp.Services.Logistics.Domain.PhysicalCountLine", b =>
+                {
+                    b.HasOne("Erp.Services.Logistics.Domain.PhysicalCount", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("PhysicalCountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Erp.Services.Logistics.Domain.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Erp.Services.Logistics.Domain.PurchaseOrder", b =>
                 {
                     b.HasOne("Erp.Services.Logistics.Domain.Supplier", "Supplier")
@@ -941,6 +1063,11 @@ namespace Erp.Services.Logistics.Migrations
                 });
 
             modelBuilder.Entity("Erp.Services.Logistics.Domain.DispatchGuide", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Erp.Services.Logistics.Domain.PhysicalCount", b =>
                 {
                     b.Navigation("Lines");
                 });

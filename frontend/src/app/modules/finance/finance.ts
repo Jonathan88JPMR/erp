@@ -11,6 +11,8 @@ interface Receivable {
 interface Payable {
   id: string; description: string; supplierName?: string; amount: number;
   paidAmount: number; currency: string; dueDate: string; status: string;
+  detractionRate: number; detractionConstancia?: string;
+  detractionAmount: number; netPayableAmount: number;
 }
 interface AgingBucket { bucket: string; total: number; count: number; }
 interface ProjectSummary {
@@ -80,21 +82,67 @@ interface ExchangeRate {
       }
 
       @if (tab() === 'Cuentas por Pagar') {
+        <form class="inline-form" (ngSubmit)="createPayable()">
+          <input [(ngModel)]="newPayable.description" name="pdesc" placeholder="Descripción" required />
+          <input [(ngModel)]="newPayable.supplierName" name="psup" placeholder="Proveedor" />
+          <input [(ngModel)]="newPayable.amount" name="pamount" type="number" step="0.01" placeholder="Monto" style="width:110px" required />
+          <input [(ngModel)]="newPayable.dueDate" name="pdue" type="date" required />
+          <input [(ngModel)]="newPayable.detractionRate" name="pdet" type="number" min="0" max="100" step="0.5" placeholder="Detr. %" title="% detracción SPOT" style="width:80px" />
+          <button type="submit">Registrar CxP</button>
+        </form>
         <table>
-          <thead><tr><th>Descripción</th><th>Proveedor</th><th>Monto</th><th>Vence</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Descripción</th><th>Proveedor</th><th>Monto</th><th class="num">Detracción</th><th class="num">Neto a pagar</th><th>Vence</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             @for (p of pg.slice('payables', payables()); track p.id) {
               <tr>
                 <td>{{ p.description }}</td>
                 <td>{{ p.supplierName }}</td>
                 <td>{{ p.amount | number: '1.2-2' }} {{ p.currency }}</td>
+                <td class="num">
+                  @if (p.detractionRate > 0) {
+                    {{ p.detractionAmount | number: '1.2-2' }} ({{ p.detractionRate }}%)
+                  } @else {
+                    —
+                  }
+                </td>
+                <td class="num">{{ p.netPayableAmount | number: '1.2-2' }}</td>
                 <td>{{ p.dueDate | date: 'dd/MM/yyyy' }}</td>
-                <td>{{ p.status }}</td>
+                <td><span class="badge">{{ p.status }}</span></td>
+                <td>
+                  @if (p.detractionRate > 0 && !p.detractionConstancia) {
+                    <button (click)="registerDetraction(p)">Constancia</button>
+                  }
+                </td>
               </tr>
             }
           </tbody>
         </table>
         <erp-pager [pg]="pg" key="payables" [total]="payables().length" />
+      }
+
+      @if (tab() === 'Detracciones') {
+        <p class="hint">CxP con detracción SPOT — el monto detraído se deposita en la cuenta del proveedor en el Banco de la Nación.</p>
+        <table>
+          <thead><tr><th>Proveedor</th><th>Descripción</th><th class="num">Total</th><th class="num">% Detr.</th><th class="num">A depositar</th><th>Constancia</th><th></th></tr></thead>
+          <tbody>
+            @for (p of pg.slice('detractions', detractions()); track p.id) {
+              <tr>
+                <td>{{ p.supplierName }}</td>
+                <td>{{ p.description }}</td>
+                <td class="num">{{ p.amount | number: '1.2-2' }}</td>
+                <td class="num">{{ p.detractionRate }}%</td>
+                <td class="num"><strong>{{ p.detractionAmount | number: '1.2-2' }}</strong></td>
+                <td>{{ p.detractionConstancia ?? 'Pendiente' }}</td>
+                <td>
+                  @if (!p.detractionConstancia) {
+                    <button (click)="registerDetraction(p)">Registrar constancia</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="detractions" [total]="detractions().length" />
       }
 
       @if (tab() === 'Proyectos') {
@@ -185,15 +233,17 @@ interface ExchangeRate {
 export class Finance implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
-  readonly tabs = ['Cuentas por Cobrar', 'Cuentas por Pagar', 'Proyectos', 'Presupuestos', 'Tipos de Cambio'];
+  readonly tabs = ['Cuentas por Cobrar', 'Cuentas por Pagar', 'Detracciones', 'Proyectos', 'Presupuestos', 'Tipos de Cambio'];
   readonly tab = signal('Cuentas por Cobrar');
   readonly receivables = signal<Receivable[]>([]);
   readonly payables = signal<Payable[]>([]);
+  readonly detractions = signal<Payable[]>([]);
   readonly aging = signal<AgingBucket[]>([]);
   readonly projectSummary = signal<ProjectSummary[]>([]);
   readonly budgets = signal<Budget[]>([]);
   readonly rates = signal<ExchangeRate[]>([]);
   newCx = { description: '', customerName: '', amount: 0, currency: 'PEN', dueDate: '' };
+  newPayable = { description: '', supplierName: '', amount: 0, currency: 'PEN', dueDate: '', detractionRate: 0 };
   newProject = { code: '', name: '', budget: 0, currency: 'PEN' };
   newBudget = { name: '', year: new Date().getFullYear(), totalAmount: 0 };
   newRate = { fromCurrency: 'USD', toCurrency: 'PEN', rate: 0 };
@@ -207,10 +257,25 @@ export class Finance implements OnInit {
   load(): void {
     this.http.get<Receivable[]>('/finance/api/receivables').subscribe((r) => this.receivables.set(r));
     this.http.get<Payable[]>('/finance/api/payables').subscribe((p) => this.payables.set(p));
+    this.http.get<Payable[]>('/finance/api/payables/detractions').subscribe((p) => this.detractions.set(p));
     this.http.get<AgingBucket[]>('/finance/api/receivables/aging').subscribe((a) => this.aging.set(a));
     this.http.get<ProjectSummary[]>('/finance/api/projects/summary').subscribe((s) => this.projectSummary.set(s));
     this.http.get<Budget[]>('/finance/api/budgets').subscribe((b) => this.budgets.set(b));
     this.http.get<ExchangeRate[]>('/finance/api/exchangerates').subscribe((r) => this.rates.set(r));
+  }
+
+  createPayable(): void {
+    this.http.post<Payable>('/finance/api/payables', this.newPayable).subscribe(() => {
+      this.newPayable = { description: '', supplierName: '', amount: 0, currency: 'PEN', dueDate: '', detractionRate: 0 };
+      this.load();
+    });
+  }
+
+  registerDetraction(p: Payable): void {
+    const constancia = prompt(`Constancia de depósito SPOT por S/ ${p.detractionAmount.toFixed(2)}:`) ?? '';
+    if (!constancia) return;
+    this.http.post(`/finance/api/payables/${p.id}/detraction`,
+      { rate: p.detractionRate, constancia }).subscribe(() => this.load());
   }
 
   createBudget(): void {

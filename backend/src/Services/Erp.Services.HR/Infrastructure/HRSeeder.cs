@@ -27,6 +27,22 @@ public static class HRSeeder
             await db.SaveChangesAsync();
         }
 
+        if (!await db.PerformanceReviews.AnyAsync())
+        {
+            var empleado = await db.Employees.FirstOrDefaultAsync();
+            if (empleado is not null)
+            {
+                db.PerformanceReviews.Add(new PerformanceReview
+                {
+                    EmployeeId = empleado.Id, Period = "2025-S2", Score = 82,
+                    Goals = "Cumplir cuota trimestral de ventas; liderar migración al nuevo CRM",
+                    Comments = "Desempeño sólido, supera objetivos de ventas",
+                    Reviewer = "Gerencia", TenantId = DemoTenantId
+                });
+                await db.SaveChangesAsync();
+            }
+        }
+
         if (await db.Employees.AnyAsync())
             return;
 

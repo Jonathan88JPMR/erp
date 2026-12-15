@@ -10,6 +10,22 @@ public static class CRMSeeder
 
     public static async Task SeedAsync(CRMDbContext db)
     {
+        if (!await db.Activities.AnyAsync())
+        {
+            var clienteDemo = await db.Customers.FirstOrDefaultAsync();
+            db.Activities.AddRange(
+                new Activity { Type = "Llamada", Subject = "Seguimiento de cotización", CustomerId = clienteDemo?.Id, CustomerName = clienteDemo?.Name ?? "Cliente demo", DueAtUtc = DateTime.UtcNow.AddHours(4), TenantId = DemoTenantId },
+                new Activity { Type = "Reunion", Subject = "Presentación de propuesta anual", CustomerId = clienteDemo?.Id, CustomerName = clienteDemo?.Name ?? "Cliente demo", DueAtUtc = DateTime.UtcNow.AddDays(2), AssignedTo = "admin", TenantId = DemoTenantId },
+                new Activity { Type = "Tarea", Subject = "Enviar contrato firmado", DueAtUtc = DateTime.UtcNow.AddDays(1), TenantId = DemoTenantId });
+            db.Tickets.Add(new Ticket
+            {
+                Number = "TCK-000001", Subject = "Factura duplicada",
+                Description = "El cliente reporta que recibió dos veces la factura F001-00000001",
+                CustomerName = "Constructora Andina S.A.C.", Priority = "Alta", TenantId = DemoTenantId
+            });
+            await db.SaveChangesAsync();
+        }
+
         if (await db.Customers.AnyAsync())
             return;
 

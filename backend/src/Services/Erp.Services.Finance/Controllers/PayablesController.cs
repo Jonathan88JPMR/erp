@@ -44,4 +44,26 @@ public class PayablesController : ControllerBase
         await _db.SaveChangesAsync(ct);
         return Ok(payable);
     }
+
+    /// <summary>CxP con detracción pendiente de depósito (SPOT).</summary>
+    [HttpGet("detractions")]
+    public async Task<IActionResult> Detractions(CancellationToken ct)
+        => Ok(await _db.Payables
+            .Where(p => p.DetractionRate > 0)
+            .OrderBy(p => p.DueDate).Take(200).ToListAsync(ct));
+
+    public record DetractionRequest(decimal Rate, string? Constancia);
+
+    /// <summary>Registra la constancia de depósito de la detracción.</summary>
+    [HttpPost("{id:guid}/detraction")]
+    [RequirePermission("finance.payables.create")]
+    public async Task<IActionResult> SetDetraction(Guid id, [FromBody] DetractionRequest r, CancellationToken ct)
+    {
+        var payable = await _db.Payables.FindAsync([id], ct);
+        if (payable is null) return NotFound();
+        payable.DetractionRate = Math.Clamp(r.Rate, 0, 100);
+        payable.DetractionConstancia = r.Constancia;
+        await _db.SaveChangesAsync(ct);
+        return Ok(payable);
+    }
 }

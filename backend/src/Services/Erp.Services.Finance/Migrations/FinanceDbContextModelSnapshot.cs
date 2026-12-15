@@ -205,6 +205,13 @@ namespace Erp.Services.Finance.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("DetractionConstancia")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("DetractionRate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime>("DueDate")
                         .HasColumnType("datetime2");
 

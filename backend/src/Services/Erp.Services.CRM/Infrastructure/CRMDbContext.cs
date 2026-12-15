@@ -18,6 +18,8 @@ public class CRMDbContext : ErpDbContext
     public DbSet<RentalContract> RentalContracts => Set<RentalContract>();
     public DbSet<RentInstallment> RentInstallments => Set<RentInstallment>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<Activity> Activities => Set<Activity>();
+    public DbSet<Ticket> Tickets => Set<Ticket>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
