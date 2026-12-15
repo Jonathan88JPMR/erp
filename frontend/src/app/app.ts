@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
 import { I18nService, Language } from './core/i18n.service';
@@ -33,6 +33,9 @@ export class App implements OnInit {
   protected readonly auth = inject(AuthService);
   protected readonly tenant = inject(TenantService);
   protected readonly i18n = inject(I18nService);
+
+  /** Menú lateral abierto (solo afecta móvil/tablet). */
+  protected readonly menuOpen = signal(false);
 
   setLang(event: Event): void {
     this.i18n.setLang((event.target as HTMLSelectElement).value as Language);

@@ -37,7 +37,7 @@ interface StatCard {
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
     .card {
       background: #fff; border-radius: 0.5rem; padding: 1.25rem;
-      border-top: 4px solid #3b82f6; text-decoration: none; color: inherit;
+      border-top: 4px solid var(--brand); text-decoration: none; color: inherit;
       box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); display: flex; flex-direction: column; gap: 0.4rem;
     }
     .card:hover { box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
@@ -68,7 +68,7 @@ export class Dashboard implements OnInit {
         map((x) => x.length), catchError(() => of(0))),
     }).subscribe((r) =>
       this.cards.set([
-        { labelKey: 'dashboard.customers', value: r.customers, route: '/crm', color: '#3b82f6' },
+        { labelKey: 'dashboard.customers', value: r.customers, route: '/crm', color: 'var(--brand)' },
         { labelKey: 'dashboard.opportunities', value: r.opportunities, route: '/crm', color: '#8b5cf6' },
         { labelKey: 'dashboard.receivables', value: r.receivables, route: '/finanzas', color: '#f59e0b' },
         { labelKey: 'dashboard.employees', value: r.employees, route: '/rrhh', color: '#059669' },

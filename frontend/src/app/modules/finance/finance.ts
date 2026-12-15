@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface Receivable {
   id: string; description: string; customerId?: string; customerName?: string; amount: number;
@@ -29,7 +30,7 @@ interface ExchangeRate {
 
 @Component({
   selector: 'app-finance',
-  imports: [FormsModule, DecimalPipe, DatePipe],
+  imports: [FormsModule, DecimalPipe, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>Finanzas</h2>
@@ -50,7 +51,7 @@ interface ExchangeRate {
         </form>
         @if (aging().length) {
           <div class="aging">
-            @for (b of aging(); track b.bucket) {
+            @for (b of pg.slice('aging', aging()); track b.bucket) {
               <span class="badge">{{ b.bucket }}: {{ b.total | number: '1.2-2' }} ({{ b.count }})</span>
             }
           </div>
@@ -58,7 +59,7 @@ interface ExchangeRate {
         <table>
           <thead><tr><th>Descripción</th><th>Cliente</th><th>Monto</th><th>Pagado</th><th>Vence</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (r of receivables(); track r.id) {
+            @for (r of pg.slice('receivables', receivables()); track r.id) {
               <tr>
                 <td>{{ r.description }}</td>
                 <td>{{ r.customerName }}</td>
@@ -75,13 +76,14 @@ interface ExchangeRate {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="receivables" [total]="receivables().length" />
       }
 
       @if (tab() === 'Cuentas por Pagar') {
         <table>
           <thead><tr><th>Descripción</th><th>Proveedor</th><th>Monto</th><th>Vence</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (p of payables(); track p.id) {
+            @for (p of pg.slice('payables', payables()); track p.id) {
               <tr>
                 <td>{{ p.description }}</td>
                 <td>{{ p.supplierName }}</td>
@@ -92,6 +94,7 @@ interface ExchangeRate {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="payables" [total]="payables().length" />
       }
 
       @if (tab() === 'Proyectos') {
@@ -104,7 +107,7 @@ interface ExchangeRate {
         <table>
           <thead><tr><th>Código</th><th>Nombre</th><th>Presupuesto</th><th>Ejecutado</th><th>Restante</th><th>%</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (p of projectSummary(); track p.id) {
+            @for (p of pg.slice('projectSummary', projectSummary()); track p.id) {
               <tr>
                 <td>{{ p.code }}</td>
                 <td>{{ p.name }}</td>
@@ -117,6 +120,7 @@ interface ExchangeRate {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="projectSummary" [total]="projectSummary().length" />
       }
 
       @if (tab() === 'Presupuestos') {
@@ -129,7 +133,7 @@ interface ExchangeRate {
         <table>
           <thead><tr><th>Nombre</th><th>Año</th><th class="num">Asignado</th><th class="num">Ejecutado</th><th class="num">Disponible</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (b of budgets(); track b.id) {
+            @for (b of pg.slice('budgets', budgets()); track b.id) {
               <tr>
                 <td>{{ b.name }}</td>
                 <td>{{ b.year }}</td>
@@ -141,6 +145,7 @@ interface ExchangeRate {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="budgets" [total]="budgets().length" />
       }
 
       @if (tab() === 'Tipos de Cambio') {
@@ -162,7 +167,7 @@ interface ExchangeRate {
         <table>
           <thead><tr><th>De</th><th>A</th><th class="num">Tasa</th><th>Fecha</th></tr></thead>
           <tbody>
-            @for (r of rates(); track r.id) {
+            @for (r of pg.slice('rates', rates()); track r.id) {
               <tr>
                 <td>{{ r.fromCurrency }}</td>
                 <td>{{ r.toCurrency }}</td>
@@ -172,12 +177,14 @@ interface ExchangeRate {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="rates" [total]="rates().length" />
       }
     </section>
   `,
 })
 export class Finance implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
   readonly tabs = ['Cuentas por Cobrar', 'Cuentas por Pagar', 'Proyectos', 'Presupuestos', 'Tipos de Cambio'];
   readonly tab = signal('Cuentas por Cobrar');
   readonly receivables = signal<Receivable[]>([]);

@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface JournalLine {
   accountCode: string;
@@ -71,7 +72,7 @@ interface LedgerLine {
 
 @Component({
   selector: 'app-accounting',
-  imports: [FormsModule, DecimalPipe, DatePipe],
+  imports: [FormsModule, DecimalPipe, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>Contabilidad</h2>
@@ -86,7 +87,7 @@ interface LedgerLine {
         <table>
           <thead><tr><th>Número</th><th>Descripción</th><th>Estado</th><th>Fecha</th><th>Debe</th><th>Haber</th><th></th></tr></thead>
           <tbody>
-            @for (e of entries(); track e.id) {
+            @for (e of pg.slice('entries', entries()); track e.id) {
               <tr>
                 <td>{{ e.number }}</td>
                 <td>{{ e.description }}</td>
@@ -103,6 +104,7 @@ interface LedgerLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="entries" [total]="entries().length" />
       }
 
       @if (tab() === 'Activos Fijos') {
@@ -121,7 +123,7 @@ interface LedgerLine {
         <table>
           <thead><tr><th>Código</th><th>Nombre</th><th>Categoría</th><th>Costo</th><th>Valor en libros</th><th>Dep. mensual</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (a of assets(); track a.id) {
+            @for (a of pg.slice('assets', assets()); track a.id) {
               <tr>
                 <td>{{ a.code }}</td>
                 <td>{{ a.name }}</td>
@@ -134,6 +136,7 @@ interface LedgerLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="assets" [total]="assets().length" />
       }
       @if (tab() === 'Períodos') {
         <form class="inline-form" (ngSubmit)="closePeriod()">
@@ -143,7 +146,7 @@ interface LedgerLine {
         <table>
           <thead><tr><th>Período</th><th>Estado</th><th>Cerrado</th><th>Por</th><th></th></tr></thead>
           <tbody>
-            @for (p of periods(); track p.id) {
+            @for (p of pg.slice('periods', periods()); track p.id) {
               <tr>
                 <td>{{ p.period }}</td>
                 <td><span class="badge">{{ p.status }}</span></td>
@@ -158,6 +161,7 @@ interface LedgerLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="periods" [total]="periods().length" />
       }
 
       @if (tab() === 'Plan de Cuentas') {
@@ -174,7 +178,7 @@ interface LedgerLine {
         <table>
           <thead><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Imputable</th></tr></thead>
           <tbody>
-            @for (a of accounts(); track a.id) {
+            @for (a of pg.slice('accounts', accounts()); track a.id) {
               <tr>
                 <td>{{ a.code }}</td>
                 <td>{{ a.name }}</td>
@@ -184,6 +188,7 @@ interface LedgerLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="accounts" [total]="accounts().length" />
       }
 
       @if (tab() === 'Centros de Costo') {
@@ -195,7 +200,7 @@ interface LedgerLine {
         <table>
           <thead><tr><th>Código</th><th>Nombre</th><th>Activo</th></tr></thead>
           <tbody>
-            @for (c of costCenters(); track c.id) {
+            @for (c of pg.slice('costCenters', costCenters()); track c.id) {
               <tr>
                 <td>{{ c.code }}</td>
                 <td>{{ c.name }}</td>
@@ -204,6 +209,7 @@ interface LedgerLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="costCenters" [total]="costCenters().length" />
       }
 
       @if (tab() === 'Reportes') {
@@ -219,7 +225,7 @@ interface LedgerLine {
           <table>
             <thead><tr><th>Cuenta</th><th>Nombre</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr></thead>
             <tbody>
-              @for (r of tb.rows; track r.accountCode) {
+              @for (r of pg.slice('tbrows', tb.rows); track r.accountCode) {
                 <tr>
                   <td>{{ r.accountCode }}</td>
                   <td>{{ r.accountName }}</td>
@@ -236,6 +242,7 @@ interface LedgerLine {
               </tr>
             </tbody>
           </table>
+          <erp-pager [pg]="pg" key="tbrows" [total]="tb.rows.length" />
         }
 
         @if (ledger().length > 0) {
@@ -243,7 +250,7 @@ interface LedgerLine {
           <table>
             <thead><tr><th>Asiento</th><th>Fecha</th><th>Descripción</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
             <tbody>
-              @for (l of ledger(); track l.number) {
+              @for (l of pg.slice('ledger', ledger()); track l.number) {
                 <tr>
                   <td>{{ l.number }}</td>
                   <td>{{ l.entryDate | date: 'dd/MM/yyyy' }}</td>
@@ -254,6 +261,7 @@ interface LedgerLine {
               }
             </tbody>
           </table>
+        <erp-pager [pg]="pg" key="ledger" [total]="ledger().length" />
         }
       }
     </section>
@@ -262,6 +270,7 @@ interface LedgerLine {
 })
 export class Accounting implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
   readonly tabs = ['Asientos', 'Plan de Cuentas', 'Centros de Costo', 'Períodos', 'Activos Fijos', 'Reportes'];
   readonly tab = signal('Asientos');
   readonly entries = signal<JournalEntry[]>([]);

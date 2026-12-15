@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface Product { id: string; sku: string; name: string; unitPrice: number; }
 interface Warehouse { id: string; name: string; address: string; }
@@ -33,7 +34,7 @@ interface WarehouseTransfer {
 
 @Component({
   selector: 'app-logistics',
-  imports: [FormsModule, DecimalPipe],
+  imports: [FormsModule, DecimalPipe, Pager],
   template: `
     <section class="module-page">
       <h2>Logística</h2>
@@ -54,11 +55,12 @@ interface WarehouseTransfer {
         <table>
           <thead><tr><th>SKU</th><th>Nombre</th><th>Precio</th></tr></thead>
           <tbody>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <tr><td>{{ p.sku }}</td><td>{{ p.name }}</td><td>{{ p.unitPrice | number }}</td></tr>
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="products" [total]="products().length" />
       }
 
       @if (tab() === 'Almacenes y Stock') {
@@ -70,7 +72,7 @@ interface WarehouseTransfer {
         <table>
           <thead><tr><th>Producto</th><th>Almacén</th><th>Stock</th></tr></thead>
           <tbody>
-            @for (s of stock(); track s.id) {
+            @for (s of pg.slice('stock', stock()); track s.id) {
               <tr>
                 <td>{{ s.product?.name }}</td>
                 <td>{{ s.warehouse?.name }}</td>
@@ -79,6 +81,7 @@ interface WarehouseTransfer {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="stock" [total]="stock().length" />
       }
 
       @if (tab() === 'Proveedores') {
@@ -96,7 +99,7 @@ interface WarehouseTransfer {
         <table>
           <thead><tr><th>Proveedor</th><th>RUC</th><th>Contacto</th><th>Teléfono</th><th>Moneda</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (s of suppliers(); track s.id) {
+            @for (s of pg.slice('suppliers', suppliers()); track s.id) {
               <tr>
                 <td>{{ s.name }}</td>
                 <td>{{ s.taxId }}</td>
@@ -108,19 +111,20 @@ interface WarehouseTransfer {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="suppliers" [total]="suppliers().length" />
       }
 
       @if (tab() === 'Compras') {
         <form class="inline-form" (ngSubmit)="createPO()">
           <select [(ngModel)]="newPO.supplierId" name="supplier" required>
             <option value="">Proveedor…</option>
-            @for (s of suppliers(); track s.id) {
+            @for (s of pg.slice('suppliers', suppliers()); track s.id) {
               <option [value]="s.id">{{ s.name }}</option>
             }
           </select>
           <select [(ngModel)]="newPO.productId" name="product">
             <option value="">Producto…</option>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <option [value]="p.id">{{ p.name }}</option>
             }
           </select>
@@ -131,7 +135,7 @@ interface WarehouseTransfer {
         <table>
           <thead><tr><th>N°</th><th>Proveedor</th><th>Estado</th><th>Líneas</th><th></th></tr></thead>
           <tbody>
-            @for (po of purchaseOrders(); track po.id) {
+            @for (po of pg.slice('purchaseOrders', purchaseOrders()); track po.id) {
               <tr>
                 <td>{{ po.number }}</td>
                 <td>{{ po.supplierName }}</td>
@@ -144,7 +148,7 @@ interface WarehouseTransfer {
                   @if (po.status === 'Ordered') {
                     <select [(ngModel)]="receiveWarehouse[po.id]" [name]="'wh' + po.id">
                       <option value="">Almacén…</option>
-                      @for (w of warehouses(); track w.id) {
+                      @for (w of pg.slice('warehouses', warehouses()); track w.id) {
                         <option [value]="w.id">{{ w.name }}</option>
                       }
                     </select>
@@ -155,12 +159,13 @@ interface WarehouseTransfer {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="purchaseOrders" [total]="purchaseOrders().length" />
       }
       @if (tab() === 'Guías') {
         <form class="inline-form" (ngSubmit)="createGuide()">
           <select [(ngModel)]="newGuide.warehouseId" name="gwh" required>
             <option value="">Almacén origen…</option>
-            @for (w of warehouses(); track w.id) {
+            @for (w of pg.slice('warehouses', warehouses()); track w.id) {
               <option [value]="w.id">{{ w.name }}</option>
             }
           </select>
@@ -169,7 +174,7 @@ interface WarehouseTransfer {
           <input [(ngModel)]="newGuide.destinationAddress" name="gaddr" placeholder="Dirección destino" required />
           <select [(ngModel)]="newGuide.productId" name="gprod" required>
             <option value="">Producto…</option>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <option [value]="p.id">{{ p.name }}</option>
             }
           </select>
@@ -181,7 +186,7 @@ interface WarehouseTransfer {
         <table>
           <thead><tr><th>N°</th><th>Destinatario</th><th>Destino</th><th>Ref.</th><th>Placa</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (g of guides(); track g.id) {
+            @for (g of pg.slice('guides', guides()); track g.id) {
               <tr>
                 <td>{{ g.number }}</td>
                 <td>{{ g.recipientName }}</td>
@@ -202,25 +207,26 @@ interface WarehouseTransfer {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="guides" [total]="guides().length" />
       }
 
       @if (tab() === 'Transferencias') {
         <form class="inline-form" (ngSubmit)="createTransfer()">
           <select [(ngModel)]="newTransfer.fromWarehouseId" name="tfrom" required>
             <option value="">Almacén origen…</option>
-            @for (w of warehouses(); track w.id) {
+            @for (w of pg.slice('warehouses', warehouses()); track w.id) {
               <option [value]="w.id">{{ w.name }}</option>
             }
           </select>
           <select [(ngModel)]="newTransfer.toWarehouseId" name="tto" required>
             <option value="">Almacén destino…</option>
-            @for (w of warehouses(); track w.id) {
+            @for (w of pg.slice('warehouses', warehouses()); track w.id) {
               <option [value]="w.id">{{ w.name }}</option>
             }
           </select>
           <select [(ngModel)]="newTransfer.productId" name="tprod" required>
             <option value="">Producto…</option>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <option [value]="p.id">{{ p.name }}</option>
             }
           </select>
@@ -230,7 +236,7 @@ interface WarehouseTransfer {
         <table>
           <thead><tr><th>N°</th><th>Origen</th><th>Destino</th><th>Líneas</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (t of transfers(); track t.id) {
+            @for (t of pg.slice('transfers', transfers()); track t.id) {
               <tr>
                 <td>{{ t.number }}</td>
                 <td>{{ warehouseName(t.fromWarehouseId) }}</td>
@@ -250,19 +256,20 @@ interface WarehouseTransfer {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="transfers" [total]="transfers().length" />
       }
 
       @if (tab() === 'Producción') {
         <form class="inline-form" (ngSubmit)="createBom()">
           <select [(ngModel)]="newBom.productId" name="bomp" required>
             <option value="">Producto terminado…</option>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <option [value]="p.id">{{ p.name }}</option>
             }
           </select>
           <select [(ngModel)]="newBom.componentId" name="bomc" required>
             <option value="">Componente…</option>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <option [value]="p.id">{{ p.name }}</option>
             }
           </select>
@@ -272,14 +279,14 @@ interface WarehouseTransfer {
         <form class="inline-form" (ngSubmit)="createOrder()">
           <select [(ngModel)]="newOrder.productId" name="op" required>
             <option value="">Producto…</option>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <option [value]="p.id">{{ p.name }}</option>
             }
           </select>
           <input [(ngModel)]="newOrder.quantity" name="oq" type="number" min="1" placeholder="Cantidad" required />
           <select [(ngModel)]="newOrder.warehouseId" name="ow" required>
             <option value="">Almacén…</option>
-            @for (w of warehouses(); track w.id) {
+            @for (w of pg.slice('warehouses', warehouses()); track w.id) {
               <option [value]="w.id">{{ w.name }}</option>
             }
           </select>
@@ -288,7 +295,7 @@ interface WarehouseTransfer {
         <table>
           <thead><tr><th>Número</th><th>Producto</th><th>Cantidad</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (o of productionOrders(); track o.id) {
+            @for (o of pg.slice('productionOrders', productionOrders()); track o.id) {
               <tr>
                 <td>{{ o.number }}</td>
                 <td>{{ productName(o.productId) }}</td>
@@ -303,6 +310,7 @@ interface WarehouseTransfer {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="productionOrders" [total]="productionOrders().length" />
       }
     </section>
   `,
@@ -310,6 +318,7 @@ interface WarehouseTransfer {
 })
 export class Logistics implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
 
   protected readonly tabs = ['Productos', 'Almacenes y Stock', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Producción'];
   protected readonly tab = signal('Productos');

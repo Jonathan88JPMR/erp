@@ -18,7 +18,8 @@ public class CompaniesController : ControllerBase
     public async Task<IActionResult> GetMine(CancellationToken ct)
         => Ok(await _db.Companies.IgnoreQueryFilters()
             .Where(c => c.IsActive)
-            .Select(c => new { c.Id, c.Name, c.Sector, c.Currency })
+            .Select(c => new { c.Id, c.Name, c.Sector, c.Currency,
+                c.DisplayName, c.LogoData, c.PrimaryColor, c.SecondaryColor })
             .ToListAsync(ct));
 
     [HttpGet]
@@ -29,7 +30,8 @@ public class CompaniesController : ControllerBase
     [HttpGet("all")]
     public async Task<IActionResult> GetAllTenants(CancellationToken ct)
         => Ok(await _db.Companies.IgnoreQueryFilters()
-            .Select(c => new { c.Id, c.Name, c.TaxId, c.Sector, c.Currency, c.IsActive })
+            .Select(c => new { c.Id, c.Name, c.TaxId, c.Sector, c.Currency, c.IsActive,
+                c.DisplayName, c.LogoData, c.PrimaryColor, c.SecondaryColor })
             .ToListAsync(ct));
 
     [HttpGet("{id:guid}")]
@@ -63,6 +65,23 @@ public class CompaniesController : ControllerBase
         var company = await _db.Companies.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == id, ct);
         if (company is null) return NotFound();
         company.Parameters = parametersJson;
+        await _db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    public record BrandingRequest(string? DisplayName, string? LogoData,
+        string? PrimaryColor, string? SecondaryColor);
+
+    /// <summary>Branding white-label: logo (data URL), colores y nombre visible.</summary>
+    [HttpPut("{id:guid}/branding")]
+    public async Task<IActionResult> UpdateBranding(Guid id, [FromBody] BrandingRequest request, CancellationToken ct)
+    {
+        var company = await _db.Companies.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (company is null) return NotFound();
+        company.DisplayName = request.DisplayName;
+        company.LogoData = request.LogoData;
+        if (!string.IsNullOrWhiteSpace(request.PrimaryColor)) company.PrimaryColor = request.PrimaryColor;
+        if (!string.IsNullOrWhiteSpace(request.SecondaryColor)) company.SecondaryColor = request.SecondaryColor;
         await _db.SaveChangesAsync(ct);
         return NoContent();
     }

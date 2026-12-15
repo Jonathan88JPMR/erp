@@ -18,4 +18,12 @@ public class Company : TenantEntity
     public string Parameters { get; set; } = "{}";
     public Guid? SectorTemplateId { get; set; }
     public bool IsActive { get; set; } = true;
+
+    // Branding configurable por empresa (white-label)
+    /// <summary>Nombre visible en la UI; si está vacío se usa Name.</summary>
+    public string? DisplayName { get; set; }
+    /// <summary>Logo como data URL base64 (data:image/png;base64,...).</summary>
+    public string? LogoData { get; set; }
+    public string PrimaryColor { get; set; } = "#4f46e5";
+    public string SecondaryColor { get; set; } = "#0ea5e9";
 }

@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface Payment {
   id: string; reference: string; amount: number; currency: string;
@@ -20,7 +21,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
 
 @Component({
   selector: 'app-treasury',
-  imports: [FormsModule, DecimalPipe, DatePipe],
+  imports: [FormsModule, DecimalPipe, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>Tesorería</h2>
@@ -46,7 +47,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
         <table>
           <thead><tr><th>Referencia</th><th>Cliente</th><th>Monto</th><th>Método</th><th>Fecha</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (p of payments(); track p.id) {
+            @for (p of pg.slice('payments', payments()); track p.id) {
               <tr>
                 <td>{{ p.reference }}</td>
                 <td>{{ p.customerName }}</td>
@@ -58,6 +59,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="payments" [total]="payments().length" />
       }
 
       @if (tab() === 'Bancos') {
@@ -72,7 +74,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
         <table>
           <thead><tr><th>Banco</th><th>Cuenta</th><th>Saldo</th><th></th></tr></thead>
           <tbody>
-            @for (a of accounts(); track a.id) {
+            @for (a of pg.slice('accounts', accounts()); track a.id) {
               <tr>
                 <td>{{ a.bankName }}</td>
                 <td>{{ a.accountNumber }}</td>
@@ -82,6 +84,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="accounts" [total]="accounts().length" />
         @if (selectedAccountId) {
           <form class="inline-form" (ngSubmit)="addMovement()">
             <select [(ngModel)]="newMovement.type" name="mtype">
@@ -94,7 +97,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
           <table>
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Referencia</th></tr></thead>
             <tbody>
-              @for (m of movements(); track m.id) {
+              @for (m of pg.slice('movements', movements()); track m.id) {
                 <tr>
                   <td>{{ m.date | date: 'dd/MM/yyyy' }}</td>
                   <td>{{ m.type }}</td>
@@ -104,6 +107,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
               }
             </tbody>
           </table>
+        <erp-pager [pg]="pg" key="movements" [total]="movements().length" />
         }
       }
     </section>
@@ -112,6 +116,7 @@ const METHODS = ['Efectivo', 'Transferencia', 'Cheque', 'Tarjeta'];
 })
 export class Treasury implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
 
   protected readonly tabs = ['Pagos y Cobros', 'Bancos'];
   protected readonly tab = signal('Pagos y Cobros');

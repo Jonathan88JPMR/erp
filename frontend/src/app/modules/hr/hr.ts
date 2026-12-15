@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface Employee {
   id: string; firstName: string; lastName: string; email: string;
@@ -31,7 +32,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
 
 @Component({
   selector: 'app-hr',
-  imports: [FormsModule, DecimalPipe, DatePipe],
+  imports: [FormsModule, DecimalPipe, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>Recursos Humanos</h2>
@@ -54,7 +55,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
         <table>
           <thead><tr><th>Nombre</th><th>Cargo</th><th>Sueldo</th><th>Ingreso</th></tr></thead>
           <tbody>
-            @for (e of employees(); track e.id) {
+            @for (e of pg.slice('employees', employees()); track e.id) {
               <tr>
                 <td>{{ e.firstName }} {{ e.lastName }}</td>
                 <td>{{ e.position }}</td>
@@ -64,13 +65,14 @@ interface VacationBalance { entitlement: number; used: number; available: number
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="employees" [total]="employees().length" />
       }
 
       @if (tab() === 'Contratos') {
         <form class="inline-form" (ngSubmit)="createContract()">
           <select [(ngModel)]="newContract.employeeId" name="emp">
             <option value="">Empleado…</option>
-            @for (e of employees(); track e.id) {
+            @for (e of pg.slice('employees', employees()); track e.id) {
               <option [value]="e.id">{{ e.firstName }} {{ e.lastName }}</option>
             }
           </select>
@@ -81,7 +83,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
         <table>
           <thead><tr><th>Empleado</th><th>Cargo</th><th>Sueldo</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (c of contracts(); track c.id) {
+            @for (c of pg.slice('contracts', contracts()); track c.id) {
               <tr>
                 <td>{{ employeeName(c.employeeId) }}</td>
                 <td>{{ c.position }}</td>
@@ -91,6 +93,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="contracts" [total]="contracts().length" />
       }
 
       @if (tab() === 'Planillas') {
@@ -101,7 +104,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
         <table>
           <thead><tr><th>Período</th><th>Líneas</th><th>Bruto</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (p of payrolls(); track p.id) {
+            @for (p of pg.slice('payrolls', payrolls()); track p.id) {
               <tr>
                 <td>{{ p.period }}</td>
                 <td>{{ p.lines.length }}</td>
@@ -117,13 +120,14 @@ interface VacationBalance { entitlement: number; used: number; available: number
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="payrolls" [total]="payrolls().length" />
       }
 
       @if (tab() === 'Vacaciones') {
         <form class="inline-form" (ngSubmit)="createVacation()">
           <select [(ngModel)]="newVacation.employeeId" name="vemp" required>
             <option value="">Empleado…</option>
-            @for (e of employees(); track e.id) {
+            @for (e of pg.slice('employees', employees()); track e.id) {
               <option [value]="e.id">{{ e.firstName }} {{ e.lastName }}</option>
             }
           </select>
@@ -138,7 +142,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
         <table>
           <thead><tr><th>Empleado</th><th>Desde</th><th>Hasta</th><th>Días</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (v of vacations(); track v.id) {
+            @for (v of pg.slice('vacations', vacations()); track v.id) {
               <tr>
                 <td>{{ employeeName(v.employeeId) }}</td>
                 <td>{{ v.startDate | date: 'dd/MM/yyyy' }}</td>
@@ -155,6 +159,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="vacations" [total]="vacations().length" />
       }
 
       @if (tab() === 'Conceptos') {
@@ -176,7 +181,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
         <table>
           <thead><tr><th>Nombre</th><th>Tipo</th><th>Cálculo</th><th>Valor</th><th>País</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (c of concepts(); track c.id) {
+            @for (c of pg.slice('concepts', concepts()); track c.id) {
               <tr>
                 <td>{{ c.name }}</td>
                 <td>{{ c.kind }}</td>
@@ -191,13 +196,14 @@ interface VacationBalance { entitlement: number; used: number; available: number
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="concepts" [total]="concepts().length" />
       }
 
       @if (tab() === 'Asistencia') {
         <form class="inline-form">
           <select [(ngModel)]="attEmployeeId" name="att">
             <option value="">Empleado…</option>
-            @for (e of employees(); track e.id) {
+            @for (e of pg.slice('employees', employees()); track e.id) {
               <option [value]="e.id">{{ e.firstName }} {{ e.lastName }}</option>
             }
           </select>
@@ -207,7 +213,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
         <table>
           <thead><tr><th>Empleado</th><th>Fecha</th><th>Entrada</th><th>Salida</th></tr></thead>
           <tbody>
-            @for (a of attendances(); track a.id) {
+            @for (a of pg.slice('attendances', attendances()); track a.id) {
               <tr>
                 <td>{{ employeeName(a.employeeId) }}</td>
                 <td>{{ a.date | date: 'dd/MM/yyyy' }}</td>
@@ -217,6 +223,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="attendances" [total]="attendances().length" />
       }
     </section>
   `,
@@ -224,6 +231,7 @@ interface VacationBalance { entitlement: number; used: number; available: number
 })
 export class Hr implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
 
   protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia'];
   protected readonly tab = signal('Empleados');

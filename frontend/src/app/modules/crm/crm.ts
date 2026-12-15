@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface Customer {
   id: string;
@@ -55,7 +56,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
 
 @Component({
   selector: 'app-crm',
-  imports: [FormsModule, DecimalPipe, DatePipe],
+  imports: [FormsModule, DecimalPipe, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>CRM Inmobiliario</h2>
@@ -76,7 +77,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
         <table>
           <thead><tr><th>Nombre</th><th>Teléfono</th><th>Email</th><th>Etapa</th><th></th></tr></thead>
           <tbody>
-            @for (c of customers(); track c.id) {
+            @for (c of pg.slice('customers', customers()); track c.id) {
               <tr>
                 <td>{{ c.name }}</td>
                 <td>{{ c.phone }}</td>
@@ -92,6 +93,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="customers" [total]="customers().length" />
       }
 
       @if (tab() === 'Propiedades') {
@@ -109,7 +111,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
         <table>
           <thead><tr><th>Código</th><th>Título</th><th>Tipo</th><th>Precio</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (p of properties(); track p.id) {
+            @for (p of pg.slice('properties', properties()); track p.id) {
               <tr>
                 <td>{{ p.code }}</td><td>{{ p.title }}</td><td>{{ p.type }}</td>
                 <td>{{ p.price | number }}</td><td><span class="badge">{{ p.status }}</span></td>
@@ -117,6 +119,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="properties" [total]="properties().length" />
       }
 
       @if (tab() === 'Pipeline') {
@@ -146,13 +149,13 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
         <form class="inline-form" (ngSubmit)="createRental()">
           <select [(ngModel)]="newRental.propertyId" name="prop" required>
             <option value="">Propiedad…</option>
-            @for (p of properties(); track p.id) {
+            @for (p of pg.slice('properties', properties()); track p.id) {
               <option [value]="p.id">{{ p.title }}</option>
             }
           </select>
           <select [(ngModel)]="newRental.customerId" name="cust" required>
             <option value="">Inquilino…</option>
-            @for (c of customers(); track c.id) {
+            @for (c of pg.slice('customers', customers()); track c.id) {
               <option [value]="c.id">{{ c.name }}</option>
             }
           </select>
@@ -161,7 +164,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
           <input [(ngModel)]="newRental.monthlyRent" name="rent" type="number" step="0.01" placeholder="Renta mensual" required />
           <button type="submit">Crear contrato</button>
         </form>
-        @for (r of rentals(); track r.id) {
+        @for (r of pg.slice('rentals', rentals()); track r.id) {
           <div class="rental-card">
             <strong>{{ r.number }}</strong> — {{ r.property?.title }} → {{ r.customer?.name }}
             ({{ r.monthlyRent | number: '1.2-2' }} {{ r.currency }}/mes, {{ r.status }})
@@ -193,7 +196,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
         <table>
           <thead><tr><th>Teléfono</th><th>Instancia</th><th>Último mensaje</th><th>Estado</th><th>Agente</th><th></th></tr></thead>
           <tbody>
-            @for (c of conversations(); track c.id) {
+            @for (c of pg.slice('conversations', conversations()); track c.id) {
               <tr>
                 <td>{{ c.phoneNumber }}</td>
                 <td>{{ c.instanceName }}</td>
@@ -211,19 +214,20 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="conversations" [total]="conversations().length" />
       }
 
       @if (tab() === 'Reservas') {
         <form class="inline-form" (ngSubmit)="createReservation()">
           <select [(ngModel)]="newReservation.propertyId" name="rprop" required>
             <option value="">— propiedad —</option>
-            @for (p of properties(); track p.id) {
+            @for (p of pg.slice('properties', properties()); track p.id) {
               <option [value]="p.id" [disabled]="p.status !== 'Available'">{{ p.code }} · {{ p.title }} ({{ p.status }})</option>
             }
           </select>
           <select [(ngModel)]="newReservation.customerId" name="rcust" required>
             <option value="">— cliente —</option>
-            @for (c of customers(); track c.id) {
+            @for (c of pg.slice('customers', customers()); track c.id) {
               <option [value]="c.id">{{ c.name }}</option>
             }
           </select>
@@ -233,7 +237,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
         <table>
           <thead><tr><th>Propiedad</th><th>Cliente</th><th>Vence</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (r of reservations(); track r.id) {
+            @for (r of pg.slice('reservations', reservations()); track r.id) {
               <tr>
                 <td>{{ r.property?.title ?? '—' }}</td>
                 <td>{{ r.customerName }}</td>
@@ -248,6 +252,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="reservations" [total]="reservations().length" />
       }
     </section>
   `,
@@ -267,6 +272,7 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
 })
 export class Crm implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
 
   protected readonly tabs = ['Clientes', 'Propiedades', 'Pipeline', 'Alquileres', 'Reservas', 'Conversaciones'];
   protected readonly tab = signal('Clientes');

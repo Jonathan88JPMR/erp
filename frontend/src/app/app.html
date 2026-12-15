@@ -1,15 +1,35 @@
 @if (auth.isLoggedIn()) {
-  <div class="layout">
+  <div class="layout" [class.menu-open]="menuOpen()">
+    <!-- Topbar solo visible en móvil/tablet -->
+    <header class="topbar">
+      <button class="hamburger" (click)="menuOpen.set(true)" aria-label="Menú">☰</button>
+      <div class="topbar-brand">
+        @if (tenant.currentCompany()?.logoData) {
+          <img class="logo" [src]="tenant.currentCompany()!.logoData" alt="logo" />
+        }
+        <span>{{ tenant.currentCompany()?.displayName || tenant.currentCompany()?.name || 'ERP' }}</span>
+      </div>
+    </header>
+
+    @if (menuOpen()) {
+      <div class="backdrop" (click)="menuOpen.set(false)"></div>
+    }
+
     <aside class="sidebar">
       <header class="brand">
-        <h1>ERP</h1>
+        <div class="brand-row">
+          @if (tenant.currentCompany()?.logoData) {
+            <img class="logo" [src]="tenant.currentCompany()!.logoData" alt="logo" />
+          }
+          <h1>{{ tenant.currentCompany()?.displayName || 'ERP' }}</h1>
+        </div>
         <select
           class="company-select"
           [value]="tenant.currentCompany()?.id ?? ''"
           (change)="tenant.selectById($any($event.target).value)"
         >
           @for (company of tenant.companies(); track company.id) {
-            <option [value]="company.id">{{ company.name }}</option>
+            <option [value]="company.id">{{ company.displayName || company.name }}</option>
           }
           @if (tenant.companies().length === 0) {
             <option value="">{{ 'common.noCompanies' | t }}</option>
@@ -19,7 +39,7 @@
 
       <nav>
         @for (item of visibleMenu(); track item.route) {
-          <a [routerLink]="item.route" routerLinkActive="active">{{ item.labelKey | t }}</a>
+          <a [routerLink]="item.route" routerLinkActive="active" (click)="menuOpen.set(false)">{{ item.labelKey | t }}</a>
         }
       </nav>
 

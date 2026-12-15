@@ -6,7 +6,14 @@ export interface Company {
   name: string;
   sector: string;
   currency: string;
+  displayName?: string;
+  logoData?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
 }
+
+const DEFAULT_PRIMARY = '#4f46e5';
+const DEFAULT_SECONDARY = '#0ea5e9';
 
 @Injectable({ providedIn: 'root' })
 export class TenantService {
@@ -25,6 +32,7 @@ export class TenantService {
         const saved = companies.find((c) => c.id === savedId);
         if (saved) {
           this.currentCompany.set(saved);
+          this.applyBranding(saved);
         } else if (companies.length > 0) {
           this.selectCompany(companies[0]);
         }
@@ -35,6 +43,7 @@ export class TenantService {
 
   selectCompany(company: Company): void {
     this.currentCompany.set(company);
+    this.applyBranding(company);
     localStorage.setItem('erp.tenant', company.id);
   }
 
@@ -45,5 +54,27 @@ export class TenantService {
 
   get tenantId(): string | null {
     return this.currentCompany()?.id ?? localStorage.getItem('erp.tenant');
+  }
+
+  /** Aplica los colores de la empresa como CSS variables en :root. */
+  private applyBranding(company: Company): void {
+    const root = document.documentElement;
+    const primary = company.primaryColor || DEFAULT_PRIMARY;
+    const accent = company.secondaryColor || DEFAULT_SECONDARY;
+    root.style.setProperty('--brand', primary);
+    root.style.setProperty('--brand-dark', this.darken(primary, 0.15));
+    root.style.setProperty('--accent', accent);
+  }
+
+  /** Oscurece un color hex para el estado hover/activo. */
+  private darken(hex: string, amount: number): string {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return hex;
+    const n = parseInt(m[1], 16);
+    const f = (v: number) => Math.max(0, Math.round(v * (1 - amount)));
+    const r = f((n >> 16) & 255);
+    const g = f((n >> 8) & 255);
+    const b = f(n & 255);
+    return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
   }
 }

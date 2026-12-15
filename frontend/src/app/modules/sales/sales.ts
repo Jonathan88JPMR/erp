@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface DocLine {
   description: string;
@@ -58,7 +59,7 @@ interface PosLine {
 
 @Component({
   selector: 'app-sales',
-  imports: [FormsModule, DecimalPipe],
+  imports: [FormsModule, DecimalPipe, Pager],
   template: `
     <section class="module-page">
       <h2>Ventas</h2>
@@ -76,7 +77,7 @@ interface PosLine {
           <input [(ngModel)]="newQuote.quantity" name="qty" type="number" min="1" placeholder="Cant." required />
           <input [(ngModel)]="newQuote.unitPrice" name="price" type="number" step="0.01" placeholder="Precio" required />
           <select [(ngModel)]="newQuote.taxCode" name="tax">
-            @for (t of taxes(); track t.code) {
+            @for (t of pg.slice('taxes', taxes()); track t.code) {
               <option [value]="t.code">{{ t.name }} ({{ t.rate * 100 }}%)</option>
             }
           </select>
@@ -85,7 +86,7 @@ interface PosLine {
         <table>
           <thead><tr><th>Número</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
           <tbody>
-            @for (q of quotes(); track q.id) {
+            @for (q of pg.slice('quotes', quotes()); track q.id) {
               <tr>
                 <td>{{ q.number }}</td>
                 <td>{{ q.customerName }}</td>
@@ -107,13 +108,14 @@ interface PosLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="quotes" [total]="quotes().length" />
       }
 
       @if (tab() === 'Pedidos') {
         <table>
           <thead><tr><th>Número</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
           <tbody>
-            @for (o of orders(); track o.id) {
+            @for (o of pg.slice('orders', orders()); track o.id) {
               <tr>
                 <td>{{ o.number }}</td>
                 <td>{{ o.customerName }}</td>
@@ -132,13 +134,14 @@ interface PosLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="orders" [total]="orders().length" />
       }
 
       @if (tab() === 'Comprobantes') {
         <table>
           <thead><tr><th>Número</th><th>Tipo</th><th>Cliente</th><th>Neto</th><th>Impuesto</th><th>Total</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (i of invoices(); track i.id) {
+            @for (i of pg.slice('invoices', invoices()); track i.id) {
               <tr>
                 <td>{{ i.number || '—' }}</td>
                 <td>{{ i.documentType }}</td>
@@ -166,13 +169,14 @@ interface PosLine {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="invoices" [total]="invoices().length" />
       }
 
       @if (tab() === 'POS') {
         <form class="inline-form" (ngSubmit)="addPosLine()">
           <select [(ngModel)]="posProductId" name="pprod" (change)="posProductChanged()">
             <option value="">— producto —</option>
-            @for (p of products(); track p.id) {
+            @for (p of pg.slice('products', products()); track p.id) {
               <option [value]="p.id">{{ p.sku }} · {{ p.name }}</option>
             }
           </select>
@@ -180,7 +184,7 @@ interface PosLine {
           <input [(ngModel)]="posLine.quantity" name="pqty" type="number" min="1" step="1" placeholder="Cant." style="width:80px" required />
           <input [(ngModel)]="posLine.unitPrice" name="pprice" type="number" min="0" step="0.01" placeholder="Precio" style="width:110px" required />
           <select [(ngModel)]="posLine.taxCode" name="ptax">
-            @for (t of taxes(); track t.code) {
+            @for (t of pg.slice('taxes', taxes()); track t.code) {
               <option [value]="t.code">{{ t.name }}</option>
             }
           </select>
@@ -191,7 +195,7 @@ interface PosLine {
           <table>
             <thead><tr><th>Descripción</th><th class="num">Cant.</th><th class="num">P. Unit.</th><th class="num">Total</th><th></th></tr></thead>
             <tbody>
-              @for (l of posLines(); track l.description; let ix = $index) {
+              @for (l of pg.slice('posLines', posLines()); track l.description; let ix = $index) {
                 <tr>
                   <td>{{ l.description }}</td>
                   <td class="num">{{ l.quantity }}</td>
@@ -207,6 +211,7 @@ interface PosLine {
               </tr>
             </tbody>
           </table>
+        <erp-pager [pg]="pg" key="posLines" [total]="posLines().length" />
 
           <form class="inline-form" (ngSubmit)="checkout()">
             <input [(ngModel)]="posCustomer" name="pcust" placeholder="Cliente (opcional)" />
@@ -223,6 +228,7 @@ interface PosLine {
 })
 export class Sales implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
   readonly tabs = ['Cotizaciones', 'Pedidos', 'Comprobantes', 'POS'];
   readonly tab = signal('Cotizaciones');
   readonly quotes = signal<Quote[]>([]);

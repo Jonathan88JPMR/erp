@@ -39,36 +39,47 @@ import { TranslatePipe } from '../../core/translate.pipe';
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0f172a;
+      background: linear-gradient(135deg, var(--sidebar-bg) 0%, var(--brand) 140%);
+      padding: 1rem;
     }
     .login-card {
       background: #fff;
       padding: 2.5rem;
-      border-radius: 0.75rem;
-      width: 360px;
+      border-radius: 1rem;
+      width: 100%;
+      max-width: 380px;
       display: flex;
       flex-direction: column;
       gap: 1rem;
       box-shadow: 0 20px 60px rgb(0 0 0 / 0.4);
     }
-    .login-card h1 { margin: 0; text-align: center; }
+    .login-card h1 { margin: 0; text-align: center; color: var(--brand); font-size: 1.8rem; }
     .subtitle { margin: 0; text-align: center; color: #64748b; font-size: 0.9rem; }
-    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; }
+    label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: #334155; }
     input {
       padding: 0.6rem 0.75rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 0.4rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.5rem;
       font-size: 1rem;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus {
+      outline: none;
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent);
     }
     button {
-      padding: 0.7rem;
-      background: #3b82f6;
+      padding: 0.75rem;
+      background: var(--brand);
       color: #fff;
       border: none;
-      border-radius: 0.4rem;
+      border-radius: 0.5rem;
       font-size: 1rem;
+      font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s;
     }
+    button:hover:not(:disabled) { background: var(--brand-dark); }
     button:disabled { opacity: 0.5; cursor: default; }
     .error { color: #dc2626; font-size: 0.85rem; margin: 0; }
   `,

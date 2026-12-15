@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TenantService } from '../../core/tenant.service';
+import { Pager, Pagers } from '../../shared/pager';
 
 interface AuditLog {
   id: string; action: string; entityName: string; entityId?: string;
@@ -28,6 +29,7 @@ interface ErpRole {
 }
 interface Company {
   id: string; name: string; taxId: string; sector: string; currency: string; isActive: boolean;
+  displayName?: string; logoData?: string; primaryColor?: string; secondaryColor?: string;
 }
 interface Branch {
   id: string; companyId: string; name: string; address: string; isActive: boolean;
@@ -35,7 +37,7 @@ interface Branch {
 
 @Component({
   selector: 'app-systems',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>Sistemas</h2>
@@ -57,7 +59,7 @@ interface Branch {
         <table>
           <thead><tr><th>Fecha</th><th>Acción</th><th>Entidad</th><th>Usuario</th></tr></thead>
           <tbody>
-            @for (a of auditLogs(); track a.id) {
+            @for (a of pg.slice('auditLogs', auditLogs()); track a.id) {
               <tr>
                 <td>{{ a.occurredOnUtc | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
                 <td><span class="badge" [class.del]="a.action === 'Deleted'">{{ a.action }}</span></td>
@@ -67,6 +69,7 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="auditLogs" [total]="auditLogs().length" />
       }
 
       @if (tab() === 'Notificaciones') {
@@ -81,7 +84,7 @@ interface Branch {
         <table>
           <thead><tr><th>Fecha</th><th>Título</th><th>Mensaje</th><th>Tipo</th><th></th></tr></thead>
           <tbody>
-            @for (n of notifications(); track n.id) {
+            @for (n of pg.slice('notifications', notifications()); track n.id) {
               <tr [class.unread]="!n.isRead">
                 <td>{{ n.createdAtUtc | date: 'dd/MM HH:mm' }}</td>
                 <td>{{ n.title }}</td>
@@ -96,6 +99,7 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="notifications" [total]="notifications().length" />
       }
 
       @if (tab() === 'Aprobaciones') {
@@ -108,7 +112,7 @@ interface Branch {
         <table>
           <thead><tr><th>Entidad</th><th>Servicio</th><th>Descripción</th><th>Monto</th><th>Solicitante</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (a of approvals(); track a.id) {
+            @for (a of pg.slice('approvals', approvals()); track a.id) {
               <tr>
                 <td>{{ a.entityType }}</td>
                 <td>{{ a.sourceService }}</td>
@@ -126,11 +130,12 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="approvals" [total]="approvals().length" />
         <h3>Reglas activas</h3>
         <table>
           <thead><tr><th>Entidad</th><th>Monto mínimo</th><th>Rol aprobador</th><th>Activa</th></tr></thead>
           <tbody>
-            @for (r of rules(); track r.id) {
+            @for (r of pg.slice('rules', rules()); track r.id) {
               <tr>
                 <td>{{ r.entityType }}</td>
                 <td>{{ r.minAmount }}</td>
@@ -140,6 +145,7 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="rules" [total]="rules().length" />
       }
 
       @if (tab() === 'Usuarios') {
@@ -149,7 +155,7 @@ interface Branch {
           <input [(ngModel)]="newUser.password" name="upass" type="password" placeholder="Contraseña" required />
           <select [(ngModel)]="newUser.roleId" name="urole">
             <option value="">Sin rol</option>
-            @for (r of erpRoles(); track r.id) {
+            @for (r of pg.slice('erpRoles', erpRoles()); track r.id) {
               <option [value]="r.id">{{ r.name }}</option>
             }
           </select>
@@ -158,7 +164,7 @@ interface Branch {
         <table>
           <thead><tr><th>Usuario</th><th>Email</th><th>Roles</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            @for (u of users(); track u.id) {
+            @for (u of pg.slice('users', users()); track u.id) {
               <tr>
                 <td>{{ u.username }}</td>
                 <td>{{ u.email }}</td>
@@ -175,6 +181,7 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="users" [total]="users().length" />
       }
 
       @if (tab() === 'Roles') {
@@ -187,7 +194,7 @@ interface Branch {
         <table>
           <thead><tr><th>Rol</th><th>Descripción</th><th>Permisos</th></tr></thead>
           <tbody>
-            @for (r of erpRoles(); track r.id) {
+            @for (r of pg.slice('erpRoles', erpRoles()); track r.id) {
               <tr>
                 <td>{{ r.name }}</td>
                 <td>{{ r.description }}</td>
@@ -200,6 +207,7 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="erpRoles" [total]="erpRoles().length" />
       }
 
       @if (tab() === 'Empresas') {
@@ -218,7 +226,7 @@ interface Branch {
         <table>
           <thead><tr><th>Empresa</th><th>RUC</th><th>Rubro</th><th>Moneda</th><th>Estado</th></tr></thead>
           <tbody>
-            @for (c of companies(); track c.id) {
+            @for (c of pg.slice('companies', companies()); track c.id) {
               <tr>
                 <td>{{ c.name }}</td>
                 <td>{{ c.taxId }}</td>
@@ -229,12 +237,13 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="companies" [total]="companies().length" />
 
         <h3>Sucursales</h3>
         <form class="inline-form" (ngSubmit)="createBranch()">
           <select [(ngModel)]="newBranch.companyId" name="bcompany" required>
             <option value="">— empresa —</option>
-            @for (c of companies(); track c.id) {
+            @for (c of pg.slice('companies', companies()); track c.id) {
               <option [value]="c.id">{{ c.name }}</option>
             }
           </select>
@@ -245,7 +254,7 @@ interface Branch {
         <table>
           <thead><tr><th>Sucursal</th><th>Dirección</th><th>Activa</th></tr></thead>
           <tbody>
-            @for (b of branches(); track b.id) {
+            @for (b of pg.slice('branches', branches()); track b.id) {
               <tr>
                 <td>{{ b.name }}</td>
                 <td>{{ b.address }}</td>
@@ -254,6 +263,26 @@ interface Branch {
             }
           </tbody>
         </table>
+        <erp-pager [pg]="pg" key="branches" [total]="branches().length" />
+
+        <h3>Marca (logo y colores)</h3>
+        <form class="inline-form" (ngSubmit)="saveBranding()">
+          <select [(ngModel)]="branding.companyId" name="brcompany" required (change)="loadBranding()">
+            <option value="">— empresa —</option>
+            @for (c of pg.slice('companies', companies()); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="branding.displayName" name="brname" placeholder="Nombre visible" />
+          <input [(ngModel)]="branding.primaryColor" name="brprimary" type="color" title="Color principal" />
+          <input [(ngModel)]="branding.secondaryColor" name="brsecondary" type="color" title="Color acento" />
+          <input type="file" accept="image/*" (change)="onLogoSelected($event)" />
+          <button type="submit">Guardar marca</button>
+        </form>
+        @if (branding.logoData) {
+          <p class="hint">Vista previa:</p>
+          <img [src]="branding.logoData" alt="logo" style="max-height:60px;background:#fff;padding:0.3rem;border:1px solid #e2e8f0;border-radius:0.4rem" />
+        }
       }
     </section>
   `,
@@ -261,6 +290,7 @@ interface Branch {
 })
 export class Systems implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly pg = new Pagers();
   private readonly tenant = inject(TenantService);
 
   protected readonly tabs = ['Auditoría', 'Notificaciones', 'Aprobaciones', 'Usuarios', 'Roles', 'Empresas'];
@@ -281,6 +311,8 @@ export class Systems implements OnInit {
   protected readonly branches = signal<Branch[]>([]);
   protected newCompany = { name: '', taxId: '', sector: 'Inmobiliaria', currency: 'PEN' };
   protected newBranch = { companyId: '', name: '', address: '' };
+  protected branding = { companyId: '', displayName: '', logoData: '',
+    primaryColor: '#4f46e5', secondaryColor: '#0ea5e9' };
 
   ngOnInit(): void {
     this.loadAudit();
@@ -315,6 +347,42 @@ export class Systems implements OnInit {
       this.newBranch = { companyId: '', name: '', address: '' };
       this.loadCompanies();
     });
+  }
+
+  protected loadBranding(): void {
+    const c = this.companies().find((x) => x.id === this.branding.companyId);
+    if (!c) return;
+    this.branding = {
+      companyId: c.id,
+      displayName: c.displayName ?? c.name,
+      logoData: c.logoData ?? '',
+      primaryColor: c.primaryColor || '#4f46e5',
+      secondaryColor: c.secondaryColor || '#0ea5e9',
+    };
+  }
+
+  protected onLogoSelected(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => (this.branding.logoData = reader.result as string);
+    reader.readAsDataURL(file);
+  }
+
+  protected saveBranding(): void {
+    if (!this.branding.companyId) return;
+    this.http
+      .put(`/tenant/api/companies/${this.branding.companyId}/branding`, {
+        displayName: this.branding.displayName,
+        logoData: this.branding.logoData || null,
+        primaryColor: this.branding.primaryColor,
+        secondaryColor: this.branding.secondaryColor,
+      })
+      .subscribe(() => {
+        this.loadCompanies();
+        this.tenant.loadCompanies(); // reaplica colores si es la empresa activa
+        alert('Marca guardada');
+      });
   }
 
   protected loadUsers(): void {
