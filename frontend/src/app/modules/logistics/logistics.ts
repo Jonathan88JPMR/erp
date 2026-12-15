@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Pager, Pagers } from '../../shared/pager';
@@ -23,9 +23,12 @@ interface Supplier {
   phone?: string; email?: string; currency: string; isActive: boolean;
 }
 interface DispatchGuide {
-  id: string; number: string; recipientName: string; destinationAddress: string;
-  status: string; vehiclePlate?: string; reference?: string;
+  id: string; number: string; guideType: string; recipientName: string; destinationAddress: string;
+  status: string; vehiclePlate?: string; reference?: string; carrierName?: string;
   lines: { description: string; quantity: number }[];
+}
+interface StockMovement {
+  id: string; type: string; quantity: number; unitCost?: number; reference: string; date: string;
 }
 interface WarehouseTransfer {
   id: string; number: string; fromWarehouseId: string; toWarehouseId: string;
@@ -35,7 +38,7 @@ interface WarehouseTransfer {
 
 @Component({
   selector: 'app-logistics',
-  imports: [FormsModule, DecimalPipe, Pager],
+  imports: [FormsModule, DecimalPipe, DatePipe, Pager],
   template: `
     <section class="module-page">
       <h2>Logística</h2>
@@ -162,8 +165,76 @@ interface WarehouseTransfer {
         </table>
         <erp-pager [pg]="pg" key="purchaseOrders" [total]="purchaseOrders().length" />
       }
+      @if (tab() === 'Operaciones') {
+        <h3>Cola de operaciones</h3>
+        <p class="hint">Todo lo pendiente de mover en almacén: recepciones, despachos y entregas.</p>
+
+        <table>
+          <thead><tr><th>Operación</th><th>Documento</th><th>Detalle</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (po of opsPos(); track po.id) {
+              <tr>
+                <td><span class="badge">Recepción compra</span></td>
+                <td>{{ po.number }}</td>
+                <td>{{ po.supplierName }} — {{ po.lines.length }} líneas</td>
+                <td><span class="badge">{{ po.status }}</span></td>
+                <td><button class="btn-ok" (click)="tab.set('Compras')">Ir a Compras</button></td>
+              </tr>
+            }
+            @for (t of opsTransfers(); track t.id) {
+              <tr>
+                <td><span class="badge">Transferencia</span></td>
+                <td>{{ t.number }}</td>
+                <td>{{ warehouseName(t.fromWarehouseId) }} → {{ warehouseName(t.toWarehouseId) }}</td>
+                <td><span class="badge">{{ t.status }}</span></td>
+                <td>
+                  @if (t.status === 'Draft') {
+                    <button (click)="dispatchTransfer(t)">Despachar</button>
+                  }
+                  @if (t.status === 'InTransit') {
+                    <button class="btn-ok" (click)="receiveTransfer(t)">Recibir</button>
+                  }
+                </td>
+              </tr>
+            }
+            @for (g of opsGuides(); track g.id) {
+              <tr>
+                <td><span class="badge">Guía {{ g.guideType }}</span></td>
+                <td>{{ g.number }}</td>
+                <td>{{ g.recipientName }} → {{ g.destinationAddress }}</td>
+                <td><span class="badge">{{ g.status }}</span></td>
+                <td>
+                  @if (g.status === 'Issued') {
+                    <button (click)="dispatchGuide(g)">Despachar</button>
+                  }
+                  @if (g.status === 'InTransit') {
+                    <button class="btn-ok" (click)="deliverGuide(g)">Entregar</button>
+                  }
+                </td>
+              </tr>
+            }
+            @for (o of opsProduction(); track o.id) {
+              <tr>
+                <td><span class="badge">Producción</span></td>
+                <td>{{ o.number }}</td>
+                <td>{{ productName(o.productId) }} × {{ o.quantity }}</td>
+                <td><span class="badge">{{ o.status }}</span></td>
+                <td><button class="btn-ok" (click)="completeOrder(o)">Completar</button></td>
+              </tr>
+            }
+            @if (!opsPending()) {
+              <tr><td colspan="5"><span class="empty">Sin operaciones pendientes</span></td></tr>
+            }
+          </tbody>
+        </table>
+      }
+
       @if (tab() === 'Guías') {
         <form class="inline-form" (ngSubmit)="createGuide()">
+          <select [(ngModel)]="newGuide.guideType" name="gtype">
+            <option value="Remitente">Remitente</option>
+            <option value="Transportista">Transportista</option>
+          </select>
           <select [(ngModel)]="newGuide.warehouseId" name="gwh" required>
             <option value="">Almacén origen…</option>
             @for (w of pg.slice('warehouses', warehouses()); track w.id) {
@@ -172,6 +243,7 @@ interface WarehouseTransfer {
           </select>
           <input [(ngModel)]="newGuide.recipientName" name="gname" placeholder="Destinatario" required />
           <input [(ngModel)]="newGuide.recipientTaxId" name="gtax" placeholder="RUC" required />
+          <input [(ngModel)]="newGuide.originAddress" name="gorig" placeholder="Dirección origen" />
           <input [(ngModel)]="newGuide.destinationAddress" name="gaddr" placeholder="Dirección destino" required />
           <select [(ngModel)]="newGuide.productId" name="gprod" required>
             <option value="">Producto…</option>
@@ -182,14 +254,21 @@ interface WarehouseTransfer {
           <input [(ngModel)]="newGuide.quantity" name="gqty" type="number" placeholder="Cant." style="width:80px" />
           <input [(ngModel)]="newGuide.vehiclePlate" name="gplate" placeholder="Placa" style="width:90px" />
           <input [(ngModel)]="newGuide.reference" name="gref" placeholder="Ref (F001-…)" style="width:110px" />
+          @if (newGuide.guideType === 'Transportista') {
+            <input [(ngModel)]="newGuide.carrierName" name="gcarrier" placeholder="Transportista" required />
+            <input [(ngModel)]="newGuide.carrierRuc" name="gcruc" placeholder="RUC transp." style="width:110px" required />
+            <input [(ngModel)]="newGuide.driverName" name="gdriver" placeholder="Conductor" style="width:110px" />
+            <input [(ngModel)]="newGuide.driverLicense" name="glic" placeholder="Licencia" style="width:100px" />
+          }
           <button type="submit">Emitir guía</button>
         </form>
         <table>
-          <thead><tr><th>N°</th><th>Destinatario</th><th>Destino</th><th>Ref.</th><th>Placa</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>N°</th><th>Tipo</th><th>Destinatario</th><th>Destino</th><th>Ref.</th><th>Placa</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             @for (g of pg.slice('guides', guides()); track g.id) {
               <tr>
                 <td>{{ g.number }}</td>
+                <td><span class="badge" [class.warn]="g.guideType === 'Transportista'">{{ g.guideType }}</span></td>
                 <td>{{ g.recipientName }}</td>
                 <td>{{ g.destinationAddress }}</td>
                 <td>{{ g.reference }}</td>
@@ -260,6 +339,32 @@ interface WarehouseTransfer {
         <erp-pager [pg]="pg" key="transfers" [total]="transfers().length" />
       }
 
+      @if (tab() === 'Kardex') {
+        <div class="inline-form">
+          <select [(ngModel)]="kardexProductId" name="kprod" (change)="loadKardex()">
+            <option value="">— producto —</option>
+            @for (p of products(); track p.id) {
+              <option [value]="p.id">{{ p.sku }} · {{ p.name }}</option>
+            }
+          </select>
+        </div>
+        <table>
+          <thead><tr><th>Fecha</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Costo</th><th>Referencia</th></tr></thead>
+          <tbody>
+            @for (m of pg.slice('kardex', kardex()); track m.id) {
+              <tr>
+                <td>{{ m.date | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td><span class="badge" [class.ok]="m.type === 'In'" [class.del]="m.type === 'Out'">{{ m.type }}</span></td>
+                <td class="num">{{ m.quantity }}</td>
+                <td class="num">{{ m.unitCost | number: '1.2-2' }}</td>
+                <td>{{ m.reference }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="kardex" [total]="kardex().length" />
+      }
+
       @if (tab() === 'Producción') {
         <form class="inline-form" (ngSubmit)="createBom()">
           <select [(ngModel)]="newBom.productId" name="bomp" required>
@@ -323,7 +428,7 @@ export class Logistics implements OnInit {
 
   private readonly tenant = inject(TenantService);
   protected readonly tabs = computed(() => {
-    const t = ['Productos', 'Almacenes y Stock', 'Proveedores', 'Compras', 'Transferencias', 'Guías'];
+    const t = ['Operaciones', 'Productos', 'Almacenes y Stock', 'Proveedores', 'Compras', 'Transferencias', 'Guías', 'Kardex'];
     if (this.tenant.isModuleEnabled('manufacturing')) t.push('Producción');
     return t;
   });
@@ -335,8 +440,11 @@ export class Logistics implements OnInit {
   protected readonly suppliers = signal<Supplier[]>([]);
   protected readonly transfers = signal<WarehouseTransfer[]>([]);
   protected readonly guides = signal<DispatchGuide[]>([]);
-  protected newGuide = { warehouseId: '', recipientName: '', recipientTaxId: '', destinationAddress: '',
-    productId: '', quantity: 1, vehiclePlate: '', reference: '' };
+  protected newGuide = { guideType: 'Remitente', warehouseId: '', recipientName: '', recipientTaxId: '',
+    originAddress: '', destinationAddress: '', productId: '', quantity: 1, vehiclePlate: '',
+    carrierName: '', carrierRuc: '', driverName: '', driverLicense: '', reference: '' };
+  protected kardexProductId = '';
+  protected readonly kardex = signal<StockMovement[]>([]);
   protected newTransfer = { fromWarehouseId: '', toWarehouseId: '', productId: '', quantity: 1 };
   protected receiveWarehouse: Record<string, string> = {};
 
@@ -439,19 +547,45 @@ export class Logistics implements OnInit {
         recipientName: g.recipientName,
         recipientTaxId: g.recipientTaxId,
         destinationAddress: g.destinationAddress,
+        originAddress: g.originAddress || null,
+        guideType: g.guideType,
+        transportMode: g.guideType === 'Transportista' ? 'Tercero' : 'Propio',
         vehiclePlate: g.vehiclePlate || null,
+        carrierName: g.carrierName || null,
+        carrierRuc: g.carrierRuc || null,
+        driverName: g.driverName || null,
+        driverLicense: g.driverLicense || null,
         reference: g.reference || null,
         lines: [{ productId: g.productId, quantity: g.quantity }],
       })
       .subscribe({
         next: (x) => {
           this.guides.update((l) => [x, ...l]);
-          this.newGuide = { warehouseId: '', recipientName: '', recipientTaxId: '', destinationAddress: '',
-            productId: '', quantity: 1, vehiclePlate: '', reference: '' };
+          this.newGuide = { guideType: 'Remitente', warehouseId: '', recipientName: '', recipientTaxId: '',
+            originAddress: '', destinationAddress: '', productId: '', quantity: 1, vehiclePlate: '',
+            carrierName: '', carrierRuc: '', driverName: '', driverLicense: '', reference: '' };
         },
         error: (e) => alert(e.error?.error ?? 'Error al emitir guía'),
       });
   }
+
+  protected loadKardex(): void {
+    if (!this.kardexProductId) return;
+    this.http.get<StockMovement[]>(`/logistics/api/stock/kardex/${this.kardexProductId}`)
+      .subscribe((x) => this.kardex.set(x));
+  }
+
+  // Cola de operaciones
+  protected readonly opsPos = computed(() =>
+    this.purchaseOrders().filter((p) => p.status === 'Ordered'));
+  protected readonly opsTransfers = computed(() =>
+    this.transfers().filter((t) => t.status === 'Draft' || t.status === 'InTransit'));
+  protected readonly opsGuides = computed(() =>
+    this.guides().filter((g) => g.status === 'Issued' || g.status === 'InTransit'));
+  protected readonly opsProduction = computed(() =>
+    this.productionOrders().filter((o) => o.status === 'Planned'));
+  protected readonly opsPending = computed(() =>
+    this.opsPos().length + this.opsTransfers().length + this.opsGuides().length + this.opsProduction().length);
 
   protected dispatchGuide(g: DispatchGuide): void {
     this.http.post(`/logistics/api/dispatchguides/${g.id}/dispatch`, {})

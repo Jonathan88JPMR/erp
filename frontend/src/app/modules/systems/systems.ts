@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TenantService } from '../../core/tenant.service';
@@ -42,10 +42,15 @@ interface CustomField {
   id: string; entityName: string; fieldName: string; label: string;
   dataType: string; options?: string; isRequired: boolean;
 }
+interface LegalDoc {
+  id: string; type: string; title: string; counterparty: string;
+  signedAtUtc?: string; expiresAtUtc?: string; amount?: number;
+  status: string; notes?: string;
+}
 
 @Component({
   selector: 'app-systems',
-  imports: [FormsModule, DatePipe, Pager],
+  imports: [FormsModule, DatePipe, DecimalPipe, Pager],
   template: `
     <section class="module-page">
       <h2>Sistemas</h2>
@@ -383,6 +388,50 @@ interface CustomField {
           <button type="submit">Guardar parámetros</button>
         </form>
       }
+
+      @if (tab() === 'Legal') {
+        <form class="inline-form" (ngSubmit)="createLegal()">
+          <select [(ngModel)]="newLegal.type" name="ltype">
+            <option>Contrato</option><option>Poder</option><option>Demanda</option>
+            <option>Acuerdo</option><option>Otro</option>
+          </select>
+          <input [(ngModel)]="newLegal.title" name="ltitle" placeholder="Título del documento" required />
+          <input [(ngModel)]="newLegal.counterparty" name="lparty" placeholder="Contraparte" required />
+          <input [(ngModel)]="newLegal.expiresAtUtc" name="lexp" type="date" title="Vencimiento" />
+          <input [(ngModel)]="newLegal.amount" name="lamount" type="number" step="0.01" placeholder="Monto" style="width:110px" />
+          <input [(ngModel)]="newLegal.notes" name="lnotes" placeholder="Notas" />
+          <button type="submit">Registrar</button>
+        </form>
+        <table>
+          <thead><tr><th>Tipo</th><th>Título</th><th>Contraparte</th><th>Vence</th><th class="num">Monto</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (d of pg.slice('legalDocs', legalDocs()); track d.id) {
+              <tr>
+                <td><span class="badge">{{ d.type }}</span></td>
+                <td>{{ d.title }}</td>
+                <td>{{ d.counterparty }}</td>
+                <td>
+                  {{ d.expiresAtUtc | date: 'dd/MM/yyyy' }}
+                  @if (legalUrgency(d) === 'expired') {
+                    <span class="badge del">Vencido</span>
+                  } @else if (legalUrgency(d) === 'soon') {
+                    <span class="badge warn">Por vencer</span>
+                  }
+                </td>
+                <td class="num">{{ d.amount | number: '1.2-2' }}</td>
+                <td><span class="badge" [class.ok]="d.status === 'Vigente'">{{ d.status }}</span></td>
+                <td>
+                  @if (d.status === 'Vigente') {
+                    <button (click)="closeLegal(d, 'Cerrado')">Cerrar</button>
+                    <button class="btn-del" (click)="closeLegal(d, 'Rescindido')">Rescindir</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="legalDocs" [total]="legalDocs().length" />
+      }
     </section>
   `,
   // Estilos compartidos en styles.scss global; solo los de checkboxes de flags
@@ -397,7 +446,7 @@ export class Systems implements OnInit {
   protected readonly pg = new Pagers();
   private readonly tenant = inject(TenantService);
 
-  protected readonly tabs = ['Auditoría', 'Notificaciones', 'Aprobaciones', 'Usuarios', 'Roles', 'Empresas'];
+  protected readonly tabs = ['Auditoría', 'Notificaciones', 'Aprobaciones', 'Usuarios', 'Roles', 'Empresas', 'Legal'];
   protected readonly tab = signal('Auditoría');
   protected readonly auditLogs = signal<AuditLog[]>([]);
   protected readonly notifications = signal<Notification[]>([]);
@@ -432,6 +481,8 @@ export class Systems implements OnInit {
   protected flagsModules: Record<string, boolean> = {};
   private rawFlags: Record<string, unknown> = {};
   protected newField = { entityName: '', fieldName: '', label: '', dataType: 'text', options: '', isRequired: false };
+  protected readonly legalDocs = signal<LegalDoc[]>([]);
+  protected newLegal = { type: 'Contrato', title: '', counterparty: '', expiresAtUtc: '', amount: 0, notes: '' };
 
   ngOnInit(): void {
     this.loadAudit();
@@ -455,6 +506,34 @@ export class Systems implements OnInit {
       .subscribe((x) => this.sectorTemplates.set(x));
     this.http.get<CustomField[]>('/tenant/api/customfields')
       .subscribe((x) => this.customFields.set(x));
+    this.http.get<LegalDoc[]>('/systems/api/legal')
+      .subscribe((x) => this.legalDocs.set(x));
+  }
+
+  protected createLegal(): void {
+    this.http.post<LegalDoc>('/systems/api/legal', {
+      ...this.newLegal,
+      expiresAtUtc: this.newLegal.expiresAtUtc ? new Date(this.newLegal.expiresAtUtc).toISOString() : null,
+      amount: this.newLegal.amount || null,
+    }).subscribe((d) => {
+      this.legalDocs.update((l) => [...l, d]);
+      this.newLegal = { type: 'Contrato', title: '', counterparty: '', expiresAtUtc: '', amount: 0, notes: '' };
+    });
+  }
+
+  protected closeLegal(d: LegalDoc, status: string): void {
+    this.http.post(`/systems/api/legal/${d.id}/close`, { status }).subscribe(() => {
+      this.http.get<LegalDoc[]>('/systems/api/legal').subscribe((x) => this.legalDocs.set(x));
+    });
+  }
+
+  /** Vigente y vence en ≤30 días o ya vencido. */
+  protected legalUrgency(d: LegalDoc): 'expired' | 'soon' | null {
+    if (d.status !== 'Vigente' || !d.expiresAtUtc) return null;
+    const exp = new Date(d.expiresAtUtc).getTime();
+    if (exp < Date.now()) return 'expired';
+    if (exp < Date.now() + 30 * 86400000) return 'soon';
+    return null;
   }
 
   protected flagsCompany(): Company | undefined {

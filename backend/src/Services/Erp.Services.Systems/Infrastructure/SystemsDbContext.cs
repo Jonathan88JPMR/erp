@@ -14,4 +14,5 @@ public class SystemsDbContext : ErpDbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ApprovalRule> ApprovalRules => Set<ApprovalRule>();
     public DbSet<ApprovalRequest> ApprovalRequests => Set<ApprovalRequest>();
+    public DbSet<LegalDocument> LegalDocuments => Set<LegalDocument>();
 }

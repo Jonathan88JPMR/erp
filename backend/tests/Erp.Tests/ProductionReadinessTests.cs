@@ -139,7 +139,8 @@ public class ProductionReadinessTests
         await db.SaveChangesAsync();
 
         var config = Config(("Sunat:Ruc", "20100070970"), ("Sunat:BusinessName", "ERP Demo"));
-        var service = new EInvoiceService(db, new SimulatedEInvoiceProvider(config), config);
+        var service = new EInvoiceService(db, new SimulatedEInvoiceProvider(config), config,
+            new FakeCompanyParameters());
 
         var doc = await service.SendAsync(invoice.Id, CancellationToken.None);
         Assert.Equal("Accepted", doc.Status);

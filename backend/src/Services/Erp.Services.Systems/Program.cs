@@ -17,6 +17,8 @@ builder.Services.AddSingleton<EmailSender>();
 var app = builder.Build();
 
 await app.UseErpDatabaseAsync<SystemsDbContext>();
+await SystemsSeeder.SeedAsync(
+    app.Services.CreateScope().ServiceProvider.GetRequiredService<SystemsDbContext>());
 
 app.UseAuthentication();
 app.UseErpTenancy();

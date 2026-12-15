@@ -29,6 +29,15 @@ interface PayrollConcept {
   value: number; country?: string; isActive: boolean;
 }
 interface VacationBalance { entitlement: number; used: number; available: number; }
+interface SafetyIncident {
+  id: string; employeeName: string; type: string; severity: string;
+  occurredAtUtc: string; description: string; location: string;
+  status: string; actionsTaken?: string;
+}
+interface SafetyTraining {
+  id: string; title: string; topic: string; scheduledAtUtc: string;
+  trainerName?: string; attendeeCount: number; status: string;
+}
 
 @Component({
   selector: 'app-hr',
@@ -225,6 +234,79 @@ interface VacationBalance { entitlement: number; used: number; available: number
         </table>
         <erp-pager [pg]="pg" key="attendances" [total]="attendances().length" />
       }
+
+      @if (tab() === 'SST') {
+        <h3>Incidentes y accidentes</h3>
+        <form class="inline-form" (ngSubmit)="createIncident()">
+          <input [(ngModel)]="newIncident.employeeName" name="iemp" placeholder="Empleado" required />
+          <select [(ngModel)]="newIncident.type" name="itype">
+            <option>Incidente</option><option>Accidente</option><option>EnfermedadOcupacional</option>
+          </select>
+          <select [(ngModel)]="newIncident.severity" name="isev">
+            <option>Leve</option><option>Moderado</option><option>Grave</option>
+          </select>
+          <input [(ngModel)]="newIncident.location" name="iloc" placeholder="Lugar" required />
+          <input [(ngModel)]="newIncident.description" name="idesc" placeholder="Descripción" required />
+          <button type="submit">Reportar</button>
+        </form>
+        <table>
+          <thead><tr><th>Fecha</th><th>Empleado</th><th>Tipo</th><th>Severidad</th><th>Lugar</th><th>Descripción</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (i of pg.slice('incidents', incidents()); track i.id) {
+              <tr>
+                <td>{{ i.occurredAtUtc | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ i.employeeName }}</td>
+                <td>{{ i.type }}</td>
+                <td><span class="badge" [class.del]="i.severity === 'Grave'" [class.warn]="i.severity === 'Moderado'">{{ i.severity }}</span></td>
+                <td>{{ i.location }}</td>
+                <td>{{ i.description }}</td>
+                <td><span class="badge">{{ i.status }}</span></td>
+                <td>
+                  @if (i.status === 'Reportado') {
+                    <button (click)="investigateIncident(i)">Investigar</button>
+                  }
+                  @if (i.status !== 'Cerrado') {
+                    <button class="btn-ok" (click)="closeIncident(i)">Cerrar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="incidents" [total]="incidents().length" />
+
+        <h3>Capacitaciones</h3>
+        <form class="inline-form" (ngSubmit)="createTraining()">
+          <input [(ngModel)]="newTraining.title" name="ttitle" placeholder="Título" required />
+          <input [(ngModel)]="newTraining.topic" name="ttopic" placeholder="Tema" />
+          <input [(ngModel)]="newTraining.scheduledAtUtc" name="tdate" type="datetime-local" required />
+          <input [(ngModel)]="newTraining.trainerName" name="ttrainer" placeholder="Capacitador" />
+          <input [(ngModel)]="newTraining.attendeeCount" name="tcount" type="number" min="0" placeholder="Asistentes" style="width:110px" />
+          <button type="submit">Programar</button>
+        </form>
+        <table>
+          <thead><tr><th>Fecha</th><th>Título</th><th>Tema</th><th>Capacitador</th><th>Asistentes</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (t of pg.slice('trainings', trainings()); track t.id) {
+              <tr>
+                <td>{{ t.scheduledAtUtc | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ t.title }}</td>
+                <td>{{ t.topic }}</td>
+                <td>{{ t.trainerName }}</td>
+                <td>{{ t.attendeeCount }}</td>
+                <td><span class="badge" [class.ok]="t.status === 'Realizada'" [class.del]="t.status === 'Cancelada'">{{ t.status }}</span></td>
+                <td>
+                  @if (t.status === 'Programada') {
+                    <button class="btn-ok" (click)="completeTraining(t)">Realizada</button>
+                    <button class="btn-del" (click)="cancelTraining(t)">Cancelar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <erp-pager [pg]="pg" key="trainings" [total]="trainings().length" />
+      }
     </section>
   `,
   // Estilos compartidos en styles.scss global
@@ -233,7 +315,7 @@ export class Hr implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly pg = new Pagers();
 
-  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia'];
+  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia', 'SST'];
   protected readonly tab = signal('Empleados');
   protected readonly employees = signal<Employee[]>([]);
   protected readonly contracts = signal<Contract[]>([]);
@@ -242,6 +324,11 @@ export class Hr implements OnInit {
   protected readonly vacations = signal<VacationRequest[]>([]);
   protected readonly concepts = signal<PayrollConcept[]>([]);
   protected readonly balance = signal<VacationBalance | null>(null);
+  protected readonly incidents = signal<SafetyIncident[]>([]);
+  protected readonly trainings = signal<SafetyTraining[]>([]);
+  protected newIncident = { employeeName: '', type: 'Incidente', severity: 'Leve',
+    description: '', location: '' };
+  protected newTraining = { title: '', topic: '', scheduledAtUtc: '', trainerName: '', attendeeCount: 0 };
   protected readonly balanceYear = new Date().getFullYear();
 
   protected newVacation = { employeeId: '', startDate: '', endDate: '', reason: '' };
@@ -263,6 +350,45 @@ export class Hr implements OnInit {
     this.http.get<Attendance[]>('/hr/api/attendances').subscribe((x) => this.attendances.set(x));
     this.http.get<VacationRequest[]>('/hr/api/vacations').subscribe((x) => this.vacations.set(x));
     this.http.get<PayrollConcept[]>('/hr/api/payrollconcepts').subscribe((x) => this.concepts.set(x));
+    this.http.get<SafetyIncident[]>('/hr/api/sst/incidents').subscribe((x) => this.incidents.set(x));
+    this.http.get<SafetyTraining[]>('/hr/api/sst/trainings').subscribe((x) => this.trainings.set(x));
+  }
+
+  protected createIncident(): void {
+    this.http.post<SafetyIncident>('/hr/api/sst/incidents', this.newIncident).subscribe((x) => {
+      this.incidents.update((l) => [x, ...l]);
+      this.newIncident = { employeeName: '', type: 'Incidente', severity: 'Leve', description: '', location: '' };
+    });
+  }
+
+  protected investigateIncident(i: SafetyIncident): void {
+    this.http.post(`/hr/api/sst/incidents/${i.id}/investigate`, {}).subscribe(() => this.loadAll());
+  }
+
+  protected closeIncident(i: SafetyIncident): void {
+    const actions = prompt('Acciones correctivas tomadas:') ?? '';
+    this.http.post(`/hr/api/sst/incidents/${i.id}/close`, { actionsTaken: actions })
+      .subscribe(() => this.loadAll());
+  }
+
+  protected createTraining(): void {
+    if (!this.newTraining.title || !this.newTraining.scheduledAtUtc) return;
+    this.http.post<SafetyTraining>('/hr/api/sst/trainings', {
+      ...this.newTraining,
+      scheduledAtUtc: new Date(this.newTraining.scheduledAtUtc).toISOString(),
+      attendeeCount: Number(this.newTraining.attendeeCount) || 0,
+    }).subscribe((x) => {
+      this.trainings.update((l) => [x, ...l]);
+      this.newTraining = { title: '', topic: '', scheduledAtUtc: '', trainerName: '', attendeeCount: 0 };
+    });
+  }
+
+  protected completeTraining(t: SafetyTraining): void {
+    this.http.post(`/hr/api/sst/trainings/${t.id}/complete`, {}).subscribe(() => this.loadAll());
+  }
+
+  protected cancelTraining(t: SafetyTraining): void {
+    this.http.post(`/hr/api/sst/trainings/${t.id}/cancel`, {}).subscribe(() => this.loadAll());
   }
 
   protected createVacation(): void {

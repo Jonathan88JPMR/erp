@@ -167,6 +167,12 @@ namespace Erp.Services.Logistics.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CarrierName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CarrierRuc")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -181,10 +187,21 @@ namespace Erp.Services.Logistics.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("DriverLicense")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("DriverName")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("GuideType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OriginAddress")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 

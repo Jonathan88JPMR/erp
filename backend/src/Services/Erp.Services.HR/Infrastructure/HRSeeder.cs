@@ -10,6 +10,23 @@ public static class HRSeeder
 
     public static async Task SeedAsync(HRDbContext db)
     {
+        if (!await db.SafetyTrainings.AnyAsync())
+        {
+            db.SafetyIncidents.Add(new SafetyIncident
+            {
+                EmployeeName = "Ana Torres", Type = "Incidente", Severity = "Leve",
+                Description = "Resbalón en pasillo del almacén sin lesiones",
+                Location = "Almacén Central", TenantId = DemoTenantId
+            });
+            db.SafetyTrainings.Add(new SafetyTraining
+            {
+                Title = "Uso correcto de EPP", Topic = "Equipos de protección personal",
+                ScheduledAtUtc = DateTime.UtcNow.AddDays(7), TrainerName = "Seguridad SAC",
+                TenantId = DemoTenantId
+            });
+            await db.SaveChangesAsync();
+        }
+
         if (await db.Employees.AnyAsync())
             return;
 

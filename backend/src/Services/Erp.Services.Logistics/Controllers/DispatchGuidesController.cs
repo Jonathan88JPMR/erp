@@ -16,8 +16,9 @@ public class DispatchGuidesController : ControllerBase
 
     public record GuideLineRequest(Guid ProductId, decimal Quantity);
     public record CreateGuideRequest(Guid WarehouseId, string RecipientName, string RecipientTaxId,
-        string DestinationAddress, string? TransportMode, string? VehiclePlate, string? DriverName,
-        string? Reference, List<GuideLineRequest> Lines);
+        string DestinationAddress, string? OriginAddress, string? GuideType, string? TransportMode,
+        string? VehiclePlate, string? DriverName, string? CarrierName, string? CarrierRuc,
+        string? DriverLicense, string? Reference, List<GuideLineRequest> Lines);
 
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct)
@@ -37,17 +38,24 @@ public class DispatchGuidesController : ControllerBase
         var products = await _db.Products.Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
 
-        var count = await _db.DispatchGuides.CountAsync(ct);
+        var isCarrier = request.GuideType == "Transportista";
+        var type = isCarrier ? "Transportista" : "Remitente";
+        var count = await _db.DispatchGuides.CountAsync(g => g.GuideType == type, ct);
         var guide = new DispatchGuide
         {
-            Number = $"GR-{(count + 1):D6}",
+            Number = $"{(isCarrier ? "GRT" : "GR")}-{(count + 1):D6}",
+            GuideType = type,
             WarehouseId = request.WarehouseId,
             RecipientName = request.RecipientName,
             RecipientTaxId = request.RecipientTaxId,
             DestinationAddress = request.DestinationAddress,
+            OriginAddress = request.OriginAddress ?? string.Empty,
             TransportMode = request.TransportMode ?? "Propio",
             VehiclePlate = request.VehiclePlate,
             DriverName = request.DriverName,
+            CarrierName = request.CarrierName,
+            CarrierRuc = request.CarrierRuc,
+            DriverLicense = request.DriverLicense,
             Reference = request.Reference,
             Lines = request.Lines.Select(l => new DispatchGuideLine
             {
