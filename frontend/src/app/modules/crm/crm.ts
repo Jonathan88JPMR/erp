@@ -1,0 +1,289 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+
+interface Customer {
+  id: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  stage: string;
+}
+interface Property {
+  id: string;
+  code: string;
+  title: string;
+  type: string;
+  address: string;
+  price: number;
+  status: string;
+}
+interface Installment {
+  id: string; number: number; dueDate: string; amount: number; status: string;
+}
+interface Rental {
+  id: string; number: string; status: string; monthlyRent: number; currency: string;
+  property?: { title: string }; customer?: { name: string };
+  installments: Installment[];
+}
+interface Opportunity {
+  id: string;
+  title: string;
+  amount: number;
+  currency: string;
+  stage: string;
+  customer?: { name: string };
+  property?: { title: string };
+}
+
+const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
+
+@Component({
+  selector: 'app-crm',
+  imports: [FormsModule, DecimalPipe],
+  template: `
+    <section class="module-page">
+      <h2>CRM Inmobiliario</h2>
+
+      <div class="tabs">
+        @for (t of tabs; track t) {
+          <button [class.active]="tab() === t" (click)="tab.set(t)">{{ t }}</button>
+        }
+      </div>
+
+      @if (tab() === 'Clientes') {
+        <form class="inline-form" (ngSubmit)="createCustomer()">
+          <input [(ngModel)]="newCustomer.name" name="name" placeholder="Nombre" required />
+          <input [(ngModel)]="newCustomer.phone" name="phone" placeholder="Teléfono (WhatsApp)" />
+          <input [(ngModel)]="newCustomer.email" name="email" placeholder="Email" />
+          <button type="submit">Agregar</button>
+        </form>
+        <table>
+          <thead><tr><th>Nombre</th><th>Teléfono</th><th>Email</th><th>Etapa</th><th></th></tr></thead>
+          <tbody>
+            @for (c of customers(); track c.id) {
+              <tr>
+                <td>{{ c.name }}</td>
+                <td>{{ c.phone }}</td>
+                <td>{{ c.email }}</td>
+                <td><span class="badge">{{ c.stage }}</span></td>
+                <td>
+                  @if (c.phone) {
+                    <input class="wa-input" [(ngModel)]="waText" [name]="'wa' + c.id" placeholder="Mensaje…" />
+                    <button class="wa" (click)="sendWhatsApp(c)">Enviar WA</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Propiedades') {
+        <form class="inline-form" (ngSubmit)="createProperty()">
+          <input [(ngModel)]="newProperty.code" name="code" placeholder="Código" required />
+          <input [(ngModel)]="newProperty.title" name="title" placeholder="Título" required />
+          <input [(ngModel)]="newProperty.address" name="address" placeholder="Dirección" />
+          <input [(ngModel)]="newProperty.price" name="price" type="number" placeholder="Precio" />
+          <select [(ngModel)]="newProperty.type" name="type">
+            <option>Casa</option><option>Departamento</option>
+            <option>Terreno</option><option>Oficina</option><option>Local</option>
+          </select>
+          <button type="submit">Agregar</button>
+        </form>
+        <table>
+          <thead><tr><th>Código</th><th>Título</th><th>Tipo</th><th>Precio</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (p of properties(); track p.id) {
+              <tr>
+                <td>{{ p.code }}</td><td>{{ p.title }}</td><td>{{ p.type }}</td>
+                <td>{{ p.price | number }}</td><td><span class="badge">{{ p.status }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Pipeline') {
+        <div class="board">
+          @for (stage of stages; track stage) {
+            <div class="column">
+              <h3>{{ stage }} <span class="count">{{ byStage(stage).length }}</span></h3>
+              @for (o of byStage(stage); track o.id) {
+                <div class="card">
+                  <strong>{{ o.title }}</strong>
+                  <span>{{ o.customer?.name }}</span>
+                  <span>{{ o.property?.title }}</span>
+                  <em>{{ o.currency }} {{ o.amount | number }}</em>
+                  @if (stage !== 'Won' && stage !== 'Lost') {
+                    <div class="actions">
+                      <button (click)="moveStage(o, stage, +1)">▶</button>
+                      <button class="won" (click)="setStage(o, 'Won')">Ganada</button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+      @if (tab() === 'Alquileres') {
+        <form class="inline-form" (ngSubmit)="createRental()">
+          <select [(ngModel)]="newRental.propertyId" name="prop" required>
+            <option value="">Propiedad…</option>
+            @for (p of properties(); track p.id) {
+              <option [value]="p.id">{{ p.title }}</option>
+            }
+          </select>
+          <select [(ngModel)]="newRental.customerId" name="cust" required>
+            <option value="">Inquilino…</option>
+            @for (c of customers(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newRental.startDate" name="start" type="date" required />
+          <input [(ngModel)]="newRental.endDate" name="end" type="date" required />
+          <input [(ngModel)]="newRental.monthlyRent" name="rent" type="number" step="0.01" placeholder="Renta mensual" required />
+          <button type="submit">Crear contrato</button>
+        </form>
+        @for (r of rentals(); track r.id) {
+          <div class="rental-card">
+            <strong>{{ r.number }}</strong> — {{ r.property?.title }} → {{ r.customer?.name }}
+            ({{ r.monthlyRent | number: '1.2-2' }} {{ r.currency }}/mes, {{ r.status }})
+            @if (r.status === 'Active') {
+              <button (click)="terminateRental(r)">Terminar</button>
+            }
+            <table>
+              <thead><tr><th>#</th><th>Vence</th><th>Monto</th><th>Estado</th><th></th></tr></thead>
+              <tbody>
+                @for (i of r.installments; track i.id) {
+                  <tr>
+                    <td>{{ i.number }}</td>
+                    <td>{{ i.dueDate }}</td>
+                    <td>{{ i.amount | number: '1.2-2' }}</td>
+                    <td>{{ i.status }}</td>
+                    <td>
+                      @if (i.status === 'Pending') {
+                        <button (click)="payInstallment(i)">Cobrar</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    </section>
+  `,
+  styles: `
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+    .tabs button { padding: 0.5rem 1rem; border: 1px solid #cbd5e1; background: #fff; border-radius: 0.4rem; cursor: pointer; }
+    .tabs button.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+    .inline-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    input, select { padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
+    .badge { background: #e0e7ff; color: #3730a3; padding: 0.15rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; }
+    .wa { background: #25d366; color: #fff; border: none; padding: 0.4rem 0.7rem; border-radius: 0.35rem; cursor: pointer; }
+    .wa-input { width: 180px; margin-right: 0.4rem; }
+    .board { display: flex; gap: 0.75rem; overflow-x: auto; }
+    .column { min-width: 220px; background: #f1f5f9; border-radius: 0.5rem; padding: 0.75rem; }
+    .column h3 { margin: 0 0 0.75rem; font-size: 0.9rem; }
+    .count { color: #64748b; }
+    .card { background: #fff; border-radius: 0.4rem; padding: 0.6rem; margin-bottom: 0.5rem; display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+    .card em { color: #059669; font-style: normal; font-weight: 600; }
+    .actions { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
+    .actions button { border: 1px solid #cbd5e1; background: #fff; border-radius: 0.3rem; cursor: pointer; padding: 0.2rem 0.5rem; font-size: 0.8rem; }
+    .actions .won { background: #059669; color: #fff; border-color: #059669; }
+    button[type='submit'] { background: #3b82f6; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 0.35rem; cursor: pointer; }
+  `,
+})
+export class Crm implements OnInit {
+  private readonly http = inject(HttpClient);
+
+  protected readonly tabs = ['Clientes', 'Propiedades', 'Pipeline', 'Alquileres'];
+  protected readonly tab = signal('Clientes');
+  protected readonly stages = STAGES;
+  protected readonly customers = signal<Customer[]>([]);
+  protected readonly properties = signal<Property[]>([]);
+  protected readonly opportunities = signal<Opportunity[]>([]);
+  protected readonly rentals = signal<Rental[]>([]);
+  protected newRental = { propertyId: '', customerId: '', startDate: '', endDate: '', monthlyRent: 0 };
+  protected waText = '';
+
+  protected newCustomer = { name: '', phone: '', email: '' };
+  protected newProperty = { code: '', title: '', address: '', price: 0, type: 'Casa', status: 'Available', currency: 'USD' };
+
+  ngOnInit(): void {
+    this.loadAll();
+  }
+
+  private loadAll(): void {
+    this.http.get<Customer[]>('/crm/api/customers').subscribe((c) => this.customers.set(c));
+    this.http.get<Property[]>('/crm/api/properties').subscribe((p) => this.properties.set(p));
+    this.http.get<Opportunity[]>('/crm/api/opportunities').subscribe((o) => this.opportunities.set(o));
+    this.loadRentals();
+  }
+
+  protected loadRentals(): void {
+    this.http.get<Rental[]>('/crm/api/rentals').subscribe((r) => this.rentals.set(r));
+  }
+
+  protected createRental(): void {
+    this.http.post('/crm/api/rentals', this.newRental).subscribe(() => {
+      this.newRental = { propertyId: '', customerId: '', startDate: '', endDate: '', monthlyRent: 0 };
+      this.loadRentals();
+    });
+  }
+
+  protected payInstallment(i: Installment): void {
+    this.http.post(`/crm/api/rentals/installments/${i.id}/pay`, {}).subscribe(() => this.loadRentals());
+  }
+
+  protected terminateRental(r: Rental): void {
+    this.http.post(`/crm/api/rentals/${r.id}/terminate`, {}).subscribe(() => this.loadRentals());
+  }
+
+  protected byStage(stage: string): Opportunity[] {
+    return this.opportunities().filter((o) => o.stage === stage);
+  }
+
+  protected createCustomer(): void {
+    this.http.post<Customer>('/crm/api/customers', this.newCustomer).subscribe((c) => {
+      this.customers.update((list) => [...list, c]);
+      this.newCustomer = { name: '', phone: '', email: '' };
+    });
+  }
+
+  protected createProperty(): void {
+    this.http.post<Property>('/crm/api/properties', this.newProperty).subscribe((p) => {
+      this.properties.update((list) => [...list, p]);
+      this.newProperty = { code: '', title: '', address: '', price: 0, type: 'Casa', status: 'Available', currency: 'USD' };
+    });
+  }
+
+  protected sendWhatsApp(customer: Customer): void {
+    if (!this.waText.trim()) return;
+    this.http
+      .post('/crm/api/whatsapp/send', {
+        customerId: customer.id,
+        instance: 'principal',
+        text: this.waText,
+      })
+      .subscribe(() => (this.waText = ''));
+  }
+
+  protected setStage(o: Opportunity, stage: string): void {
+    this.http
+      .post<Opportunity>(`/crm/api/opportunities/${o.id}/stage`, { stage })
+      .subscribe(() => this.loadAll());
+  }
+
+  protected moveStage(o: Opportunity, current: string, dir: number): void {
+    const idx = STAGES.indexOf(current);
+    const next = STAGES[idx + dir];
+    if (next && next !== 'Won' && next !== 'Lost') this.setStage(o, next);
+  }
+}

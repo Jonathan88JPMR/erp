@@ -1,0 +1,198 @@
+x-service-env: &service-env
+  ASPNETCORE_ENVIRONMENT: Development
+  Urls: http://+:8080
+  # Forzado aqui porque appsettings.Development.json puede definir InMemory
+  Database__Provider: SqlServer
+  Database__AutoMigrate: "true"
+  ConnectionStrings__SqlServer: Server=sqlserver,1433;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+  RabbitMq__Host: rabbitmq
+  RabbitMq__Username: erp
+  RabbitMq__Password: erp
+  Jwt__Key: dev-only-key-change-in-production-0123456789abcdef
+  Jwt__Issuer: erp.identity
+  Jwt__Audience: erp
+
+services:
+  # ---------- Infraestructura ----------
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: Erp_Strong_Pass123
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$SA_PASSWORD" -Q "SELECT 1" -C || exit 1
+      interval: 15s
+      retries: 10
+      start_period: 40s
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: erp
+      RABBITMQ_DEFAULT_PASS: erp
+      RABBITMQ_ERLANG_COOKIE: erp-dev-cookie
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+
+  evolution-api:
+    image: evoapicloud/evolution-api:v2.3.0
+    ports:
+      - "8080:8080"
+    environment:
+      AUTHENTICATION_API_KEY: dev-api-key
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://postgres:postgres@postgres:5432/evolution?schema=evolution
+      DATABASE_CONNECTION_CLIENT_NAME: evolution
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      DATABASE_SAVE_DATA_LABELS: "false"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      CACHE_REDIS_ENABLED: "false"
+      CACHE_LOCAL_ENABLED: "true"
+      WEBHOOK_GLOBAL_URL: http://crm:8080/api/whatsapp/webhook
+      WEBHOOK_GLOBAL_ENABLED: "true"
+      WEBHOOK_GLOBAL_WEBHOOK_BY_EVENTS: "false"
+      CONFIG_SESSION_PHONE_VERSION: "2.3000.1026340168"
+    depends_on: { postgres: { condition: service_started } }
+    volumes:
+      - evolution-instances:/evolution/instances
+
+  # ---------- Microservicios ----------
+  identity:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Identity/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Identity;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5101:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  tenant:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Tenant/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Tenant;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5102:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  accounting:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Accounting/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Accounting;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5103:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  finance:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Finance/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Finance;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5104:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  logistics:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Logistics/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Logistics;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5105:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  hr:
+    build: { context: ., dockerfile: src/Services/Erp.Services.HR/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_HR;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5106:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  treasury:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Treasury/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Treasury;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5107:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  crm:
+    build: { context: ., dockerfile: src/Services/Erp.Services.CRM/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_CRM;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+      EvolutionApi__BaseUrl: http://evolution-api:8080
+      EvolutionApi__ApiKey: dev-api-key
+    ports: ["5108:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  systems:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Systems/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Systems;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+    ports: ["5109:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  sales:
+    build: { context: ., dockerfile: src/Services/Erp.Services.Sales/Dockerfile }
+    environment:
+      <<: *service-env
+      ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Sales;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+      TenantService__BaseUrl: http://tenant:8080
+    ports: ["5110:8080"]
+    depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
+
+  # ---------- Gateway ----------
+  gateway:
+    build: { context: ., dockerfile: src/ApiGateway/Dockerfile }
+    environment:
+      Urls: http://+:8080
+      ReverseProxy__Clusters__identity__Destinations__d1__Address: http://identity:8080
+      ReverseProxy__Clusters__tenant__Destinations__d1__Address: http://tenant:8080
+      ReverseProxy__Clusters__accounting__Destinations__d1__Address: http://accounting:8080
+      ReverseProxy__Clusters__finance__Destinations__d1__Address: http://finance:8080
+      ReverseProxy__Clusters__logistics__Destinations__d1__Address: http://logistics:8080
+      ReverseProxy__Clusters__hr__Destinations__d1__Address: http://hr:8080
+      ReverseProxy__Clusters__treasury__Destinations__d1__Address: http://treasury:8080
+      ReverseProxy__Clusters__crm__Destinations__d1__Address: http://crm:8080
+      ReverseProxy__Clusters__systems__Destinations__d1__Address: http://systems:8080
+      ReverseProxy__Clusters__sales__Destinations__d1__Address: http://sales:8080
+    ports: ["5000:8080"]
+    depends_on: [identity, tenant, accounting, finance, logistics, hr, treasury, crm, systems, sales]
+
+volumes:
+  sqlserver-data:
+  postgres-data:
+  rabbitmq-data:
+  evolution-instances:

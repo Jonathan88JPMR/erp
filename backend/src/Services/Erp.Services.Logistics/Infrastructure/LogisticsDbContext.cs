@@ -1,0 +1,43 @@
+using Erp.Infrastructure.Persistence;
+using Erp.Infrastructure.Tenancy;
+using Erp.Services.Logistics.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Services.Logistics.Infrastructure;
+
+public class LogisticsDbContext : ErpDbContext
+{
+    public LogisticsDbContext(DbContextOptions<LogisticsDbContext> options, ITenantContext tenantContext, ICurrentUser currentUser)
+        : base(options, tenantContext, currentUser) { }
+
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<StockItem> StockItems => Set<StockItem>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<BillOfMaterial> BillOfMaterials => Set<BillOfMaterial>();
+    public DbSet<BillOfMaterialLine> BillOfMaterialLines => Set<BillOfMaterialLine>();
+    public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<StockItem>(b =>
+        {
+            b.HasIndex(s => new { s.ProductId, s.WarehouseId }).IsUnique();
+            b.HasOne(s => s.Product).WithMany().HasForeignKey(s => s.ProductId);
+            b.HasOne(s => s.Warehouse).WithMany().HasForeignKey(s => s.WarehouseId);
+        });
+
+        modelBuilder.Entity<PurchaseOrder>(b =>
+        {
+            b.HasMany(p => p.Lines)
+                .WithOne()
+                .HasForeignKey(l => l.PurchaseOrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+            b.Ignore(p => p.TotalAmount);
+        });
+    }
+}

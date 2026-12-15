@@ -1,0 +1,41 @@
+@if (auth.isLoggedIn()) {
+  <div class="layout">
+    <aside class="sidebar">
+      <header class="brand">
+        <h1>ERP</h1>
+        <select
+          class="company-select"
+          [value]="tenant.currentCompany()?.id ?? ''"
+          (change)="tenant.selectById($any($event.target).value)"
+        >
+          @for (company of tenant.companies(); track company.id) {
+            <option [value]="company.id">{{ company.name }}</option>
+          }
+          @if (tenant.companies().length === 0) {
+            <option value="">{{ 'common.noCompanies' | t }}</option>
+          }
+        </select>
+      </header>
+
+      <nav>
+        @for (item of visibleMenu(); track item.route) {
+          <a [routerLink]="item.route" routerLinkActive="active">{{ item.labelKey | t }}</a>
+        }
+      </nav>
+
+      <footer class="sidebar-footer">
+        <select class="lang-select" [value]="i18n.lang()" (change)="setLang($event)">
+          <option value="es">Español</option>
+          <option value="en">English</option>
+        </select>
+        <button class="logout" (click)="auth.logout()">{{ 'common.logout' | t }}</button>
+      </footer>
+    </aside>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+} @else {
+  <router-outlet />
+}

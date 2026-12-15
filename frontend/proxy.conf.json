@@ -1,0 +1,12 @@
+{
+  "/identity": { "target": "http://localhost:5000", "secure": false },
+  "/tenant":    { "target": "http://localhost:5000", "secure": false },
+  "/accounting":{ "target": "http://localhost:5000", "secure": false },
+  "/finance":   { "target": "http://localhost:5000", "secure": false },
+  "/logistics": { "target": "http://localhost:5000", "secure": false },
+  "/hr":        { "target": "http://localhost:5000", "secure": false },
+  "/treasury":  { "target": "http://localhost:5000", "secure": false },
+  "/crm":       { "target": "http://localhost:5000", "secure": false },
+  "/systems":   { "target": "http://localhost:5000", "secure": false },
+  "/sales":     { "target": "http://localhost:5000", "secure": false }
+}

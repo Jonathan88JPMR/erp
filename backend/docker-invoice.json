@@ -1,0 +1,1 @@
+{"documentType": "Factura", "customerName": "Docker Test SAC", "customerTaxId": "20512345678", "lines": [{"description": "Servicio Docker", "quantity": 1, "unitPrice": 5000, "taxCode": "GRAVADA"}]}

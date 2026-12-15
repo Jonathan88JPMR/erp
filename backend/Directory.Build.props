@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <!-- OTel 1.2x referencia Microsoft.Extensions 11 (net10+); funciona en net9.0 via netstandard2.0 -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Kestrel del runtime 9.0.x llama InstrumentAdvice.HistogramBucketBoundaries;
+         la fijamos a la version del runtime por si otro paquete sube la resolucion. -->
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="9.0.23" />
+  </ItemGroup>
+</Project>
