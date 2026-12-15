@@ -11,6 +11,8 @@ x-service-env: &service-env
   Jwt__Key: dev-only-key-change-in-production-0123456789abcdef
   Jwt__Issuer: erp.identity
   Jwt__Audience: erp
+  # Trazas y métricas OpenTelemetry → Jaeger (OTLP gRPC)
+  Otlp__Endpoint: http://jaeger:4317
 
 services:
   # ---------- Infraestructura ----------
@@ -61,6 +63,15 @@ services:
     image: redis:7
     ports:
       - "6379:6379"
+
+  jaeger:
+    image: jaegertracing/jaeger:2.5.0
+    ports:
+      - "16686:16686"   # UI
+      - "4317:4317"     # OTLP gRPC
+      - "4318:4318"     # OTLP HTTP
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
 
   evolution-api:
     image: evoapicloud/evolution-api:v2.3.0
@@ -127,6 +138,7 @@ services:
     environment:
       <<: *service-env
       ConnectionStrings__SqlServer: Server=sqlserver,1433;Database=Erp_Logistics;User Id=sa;Password=Erp_Strong_Pass123;TrustServerCertificate=True
+      TenantService__BaseUrl: http://tenant:8080
     ports: ["5105:8080"]
     depends_on: { sqlserver: { condition: service_healthy }, rabbitmq: { condition: service_healthy } }
 

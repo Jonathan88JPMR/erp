@@ -36,6 +36,11 @@ interface Opportunity {
   customer?: { name: string };
   property?: { title: string };
 }
+interface WaConversation {
+  id: string; customerId: string; phoneNumber: string; instanceName: string;
+  status: string; assignedAgentId?: string;
+  messages?: { text: string; direction: string; mediaType: string }[];
+}
 
 const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
 
@@ -175,6 +180,29 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
           </div>
         }
       }
+      @if (tab() === 'Conversaciones') {
+        <table>
+          <thead><tr><th>Teléfono</th><th>Instancia</th><th>Último mensaje</th><th>Estado</th><th>Agente</th><th></th></tr></thead>
+          <tbody>
+            @for (c of conversations(); track c.id) {
+              <tr>
+                <td>{{ c.phoneNumber }}</td>
+                <td>{{ c.instanceName }}</td>
+                <td>{{ lastMessage(c) }}</td>
+                <td><span class="badge">{{ c.status }}</span></td>
+                <td>{{ c.assignedAgentId ?? '—' }}</td>
+                <td>
+                  <input class="wa-input" [(ngModel)]="agentInput[c.id]" [name]="'agent' + c.id" placeholder="Id agente" />
+                  <button (click)="assignConversation(c)">Asignar</button>
+                  @if (c.status !== 'Closed') {
+                    <button class="close-conv" (click)="closeConversation(c)">Cerrar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
     </section>
   `,
   styles: `
@@ -197,19 +225,22 @@ const STAGES = ['New', 'Contacted', 'Quoted', 'Negotiation', 'Won', 'Lost'];
     .actions { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
     .actions button { border: 1px solid #cbd5e1; background: #fff; border-radius: 0.3rem; cursor: pointer; padding: 0.2rem 0.5rem; font-size: 0.8rem; }
     .actions .won { background: #059669; color: #fff; border-color: #059669; }
+    .close-conv { background: #dc2626; color: #fff; border: none; padding: 0.35rem 0.6rem; border-radius: 0.3rem; cursor: pointer; margin-left: 0.4rem; }
     button[type='submit'] { background: #3b82f6; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 0.35rem; cursor: pointer; }
   `,
 })
 export class Crm implements OnInit {
   private readonly http = inject(HttpClient);
 
-  protected readonly tabs = ['Clientes', 'Propiedades', 'Pipeline', 'Alquileres'];
+  protected readonly tabs = ['Clientes', 'Propiedades', 'Pipeline', 'Alquileres', 'Conversaciones'];
   protected readonly tab = signal('Clientes');
   protected readonly stages = STAGES;
   protected readonly customers = signal<Customer[]>([]);
   protected readonly properties = signal<Property[]>([]);
   protected readonly opportunities = signal<Opportunity[]>([]);
   protected readonly rentals = signal<Rental[]>([]);
+  protected readonly conversations = signal<WaConversation[]>([]);
+  protected agentInput: Record<string, string> = {};
   protected newRental = { propertyId: '', customerId: '', startDate: '', endDate: '', monthlyRent: 0 };
   protected waText = '';
 
@@ -224,7 +255,28 @@ export class Crm implements OnInit {
     this.http.get<Customer[]>('/crm/api/customers').subscribe((c) => this.customers.set(c));
     this.http.get<Property[]>('/crm/api/properties').subscribe((p) => this.properties.set(p));
     this.http.get<Opportunity[]>('/crm/api/opportunities').subscribe((o) => this.opportunities.set(o));
+    this.http.get<WaConversation[]>('/crm/api/whatsapp/conversations').subscribe((c) => this.conversations.set(c));
     this.loadRentals();
+  }
+
+  protected lastMessage(c: WaConversation): string {
+    const m = c.messages?.[0];
+    if (!m) return '';
+    return m.mediaType && m.mediaType !== 'text' ? `[${m.mediaType}] ${m.text}` : m.text;
+  }
+
+  protected assignConversation(c: WaConversation): void {
+    const agentId = this.agentInput[c.id];
+    if (!agentId) return;
+    this.http
+      .post(`/crm/api/whatsapp/conversations/${c.id}/assign`, { agentId })
+      .subscribe({ next: () => this.loadAll(), error: (e) => alert(e.error?.error ?? 'Error al asignar') });
+  }
+
+  protected closeConversation(c: WaConversation): void {
+    this.http
+      .post(`/crm/api/whatsapp/conversations/${c.id}/close`, {})
+      .subscribe({ next: () => this.loadAll(), error: (e) => alert(e.error?.error ?? 'Error al cerrar') });
   }
 
   protected loadRentals(): void {

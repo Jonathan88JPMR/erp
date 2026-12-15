@@ -1,4 +1,6 @@
 using Erp.Infrastructure.Security;
+using Erp.Infrastructure.Tenancy;
+using Erp.Services.Logistics.Application;
 using Erp.Services.Logistics.Domain;
 using Erp.Services.Logistics.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -11,8 +13,15 @@ namespace Erp.Services.Logistics.Controllers;
 public class StockController : ControllerBase
 {
     private readonly LogisticsDbContext _db;
+    private readonly CostingService _costing;
+    private readonly ITenantContext _tenant;
 
-    public StockController(LogisticsDbContext db) => _db = db;
+    public StockController(LogisticsDbContext db, CostingService costing, ITenantContext tenant)
+    {
+        _db = db;
+        _costing = costing;
+        _tenant = tenant;
+    }
 
     /// <summary>Stock actual por almacén (o todos).</summary>
     [HttpGet]
@@ -33,39 +42,37 @@ public class StockController : ControllerBase
             .ToListAsync(ct));
 
     public record MovementRequest(Guid ProductId, Guid WarehouseId, string Type,
-        decimal Quantity, string? Reference);
+        decimal Quantity, string? Reference, decimal? UnitCost);
 
-    /// <summary>Ajuste manual de inventario (entrada/salida).</summary>
+    /// <summary>Ajuste manual de inventario (entrada/salida) valorizado.</summary>
     [HttpPost("movements")]
     [RequirePermission("logistics.stock.adjust")]
     public async Task<IActionResult> AddMovement([FromBody] MovementRequest request, CancellationToken ct)
     {
         if (request.Type is not ("In" or "Out"))
             return BadRequest(new { error = "Type debe ser In u Out." });
+        if (request.Quantity <= 0)
+            return BadRequest(new { error = "La cantidad debe ser mayor a cero." });
 
-        var stock = await _db.StockItems.FirstOrDefaultAsync(
-            s => s.ProductId == request.ProductId && s.WarehouseId == request.WarehouseId, ct);
-        if (stock is null)
+        var reference = request.Reference ?? "AJUSTE";
+        try
         {
-            if (request.Type == "Out")
-                return BadRequest(new { error = "No hay stock para dar salida." });
-            stock = new StockItem { ProductId = request.ProductId, WarehouseId = request.WarehouseId };
-            _db.StockItems.Add(stock);
+            if (request.Type == "In")
+            {
+                var stock = await _costing.AddStockAsync(request.ProductId, request.WarehouseId,
+                    request.Quantity, request.UnitCost, reference, _tenant.TenantId, ct);
+                await _db.SaveChangesAsync(ct);
+                return Ok(stock);
+            }
+
+            var cost = await _costing.RemoveStockAsync(request.ProductId, request.WarehouseId,
+                request.Quantity, reference, _tenant.TenantId, ct);
+            await _db.SaveChangesAsync(ct);
+            return Ok(new { productId = request.ProductId, request.WarehouseId, cost });
         }
-
-        if (request.Type == "Out" && stock.Quantity < request.Quantity)
-            return BadRequest(new { error = $"Stock insuficiente: disponible {stock.Quantity}." });
-
-        stock.Quantity += request.Type == "In" ? request.Quantity : -request.Quantity;
-        _db.StockMovements.Add(new StockMovement
+        catch (InvalidOperationException ex)
         {
-            ProductId = request.ProductId,
-            WarehouseId = request.WarehouseId,
-            Type = request.Type,
-            Quantity = request.Quantity,
-            Reference = request.Reference ?? "AJUSTE"
-        });
-        await _db.SaveChangesAsync(ct);
-        return Ok(stock);
+            return BadRequest(new { error = ex.Message });
+        }
     }
 }

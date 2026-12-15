@@ -43,11 +43,15 @@ public class JournalEntriesController : ControllerBase
         if (request.Lines.Count < 2)
             return BadRequest(new { error = "Un asiento requiere al menos 2 líneas." });
 
+        var entryDate = request.EntryDate ?? DateTime.UtcNow;
+        if (await IsPeriodClosedAsync(entryDate, ct))
+            return Conflict(new { error = $"El período {entryDate:yyyy-MM} está cerrado." });
+
         var count = await _db.JournalEntries.CountAsync(ct);
         var entry = new JournalEntry
         {
             Number = $"JE-{(count + 1):D6}",
-            EntryDate = request.EntryDate ?? DateTime.UtcNow,
+            EntryDate = entryDate,
             Description = request.Description,
             SourceEvent = "Manual",
             Lines = request.Lines.Select(l => new JournalLine
@@ -77,6 +81,9 @@ public class JournalEntriesController : ControllerBase
             .FirstOrDefaultAsync(e => e.Id == id, ct);
         if (entry is null) return NotFound();
 
+        if (await IsPeriodClosedAsync(entry.EntryDate, ct))
+            return Conflict(new { error = $"El período {entry.EntryDate:yyyy-MM} está cerrado." });
+
         var result = entry.Post();
         if (result.IsFailure)
             return BadRequest(new { error = result.Error.Message });
@@ -84,4 +91,9 @@ public class JournalEntriesController : ControllerBase
         await _db.SaveChangesAsync(ct);
         return Ok(entry);
     }
+
+    private async Task<bool> IsPeriodClosedAsync(DateTime date, CancellationToken ct)
+        => await _db.AccountingPeriods
+            .AnyAsync(p => p.Status == "Closed"
+                && p.Period == AccountingPeriod.Of(date), ct);
 }

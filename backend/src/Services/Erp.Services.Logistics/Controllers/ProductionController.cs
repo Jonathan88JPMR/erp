@@ -1,5 +1,6 @@
 using Erp.Infrastructure.Persistence;
 using Erp.Infrastructure.Security;
+using Erp.Services.Logistics.Application;
 using Erp.Services.Logistics.Domain;
 using Erp.Services.Logistics.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,8 @@ namespace Erp.Services.Logistics.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ProductionController(LogisticsDbContext db, ISequenceGenerator sequences) : ControllerBase
+public class ProductionController(LogisticsDbContext db, ISequenceGenerator sequences,
+    CostingService costing) : ControllerBase
 {
     [HttpGet("boms")]
     public async Task<IActionResult> GetBoms(CancellationToken ct)
@@ -67,46 +69,20 @@ public class ProductionController(LogisticsDbContext db, ISequenceGenerator sequ
         var result = order.Complete();
         if (result.IsFailure) return BadRequest(new { error = result.Error!.Message });
 
+        // Consume componentes valorizados; el producto terminado ingresa al
+        // costo de producción (suma de costos de componentes / unidades).
+        decimal totalComponentCost = 0;
         foreach (var line in bom.Lines)
         {
             var qty = line.Quantity * order.Quantity;
-            var stock = await db.StockItems.FirstAsync(
-                s => s.ProductId == line.ComponentProductId && s.WarehouseId == order.WarehouseId, ct);
-            stock.Quantity -= qty;
-            db.StockMovements.Add(new StockMovement
-            {
-                ProductId = line.ComponentProductId,
-                WarehouseId = order.WarehouseId,
-                Type = "Out",
-                Quantity = qty,
-                Reference = order.Number,
-                TenantId = order.TenantId
-            });
+            totalComponentCost += await costing.RemoveStockAsync(
+                line.ComponentProductId, order.WarehouseId, qty,
+                order.Number, order.TenantId, ct);
         }
 
-        var finished = await db.StockItems.FirstOrDefaultAsync(
-            s => s.ProductId == order.ProductId && s.WarehouseId == order.WarehouseId, ct);
-        if (finished is null)
-        {
-            db.StockItems.Add(new StockItem
-            {
-                ProductId = order.ProductId, WarehouseId = order.WarehouseId,
-                Quantity = order.Quantity, TenantId = order.TenantId
-            });
-        }
-        else
-        {
-            finished.Quantity += order.Quantity;
-        }
-        db.StockMovements.Add(new StockMovement
-        {
-            ProductId = order.ProductId,
-            WarehouseId = order.WarehouseId,
-            Type = "In",
-            Quantity = order.Quantity,
-            Reference = order.Number,
-            TenantId = order.TenantId
-        });
+        var finishedUnitCost = order.Quantity > 0 ? totalComponentCost / order.Quantity : 0;
+        await costing.AddStockAsync(order.ProductId, order.WarehouseId,
+            order.Quantity, finishedUnitCost, order.Number, order.TenantId, ct);
 
         await db.SaveChangesAsync(ct);
         return Ok(order);

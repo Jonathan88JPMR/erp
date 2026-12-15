@@ -1,4 +1,3 @@
-using Erp.Services.Logistics.Domain;
 using Erp.Services.Logistics.Infrastructure;
 using Erp.SharedKernel.Contracts;
 using MassTransit;
@@ -9,11 +8,15 @@ using Microsoft.Extensions.Logging;
 namespace Erp.Services.Logistics.Application;
 
 /// <summary>
-/// Consume InvoiceIssued (Ventas): descuenta stock de las líneas con ProductId
-/// en el almacén por defecto del tenant (primera bodega o Logistics:DefaultWarehouseName).
+/// Consume InvoiceIssued (Ventas): descuenta stock valorizado de las líneas con
+/// ProductId en el almacén por defecto del tenant (primera bodega o
+/// Logistics:DefaultWarehouseName) y publica CostOfGoodsSold → Contabilidad
+/// asienta el costo de ventas. Una nota de crédito devuelve el stock.
 /// </summary>
 public class InvoiceIssuedConsumer(
     LogisticsDbContext db,
+    CostingService costing,
+    IPublishEndpoint bus,
     IConfiguration configuration,
     ILogger<InvoiceIssuedConsumer> logger) : IConsumer<InvoiceIssued>
 {
@@ -35,52 +38,56 @@ public class InvoiceIssuedConsumer(
 
         // Una nota de crédito devuelve el stock al almacén (movimiento In).
         var isReturn = msg.DocumentType == "NotaCredito";
+        decimal totalCost = 0;
         var moved = false;
+
         foreach (var line in msg.Lines)
         {
             if (line.ProductId is null || line.Quantity <= 0) continue;
 
-            var stock = await db.StockItems.IgnoreQueryFilters().FirstOrDefaultAsync(
-                s => s.ProductId == line.ProductId && s.WarehouseId == warehouse.Id
-                     && s.TenantId == msg.TenantId);
-            if (stock is null)
+            try
             {
                 if (isReturn)
                 {
-                    stock = new StockItem
-                    {
-                        TenantId = msg.TenantId, ProductId = line.ProductId.Value,
-                        WarehouseId = warehouse.Id, Quantity = 0
-                    };
-                    db.StockItems.Add(stock);
+                    // La mercadería retorna al último costo conocido.
+                    var lastCost = await db.StockItems.IgnoreQueryFilters()
+                        .Where(s => s.TenantId == msg.TenantId && s.ProductId == line.ProductId
+                                    && s.WarehouseId == warehouse.Id)
+                        .Select(s => s.UnitCost)
+                        .FirstOrDefaultAsync();
+                    await costing.AddStockAsync(line.ProductId.Value, warehouse.Id,
+                        line.Quantity, lastCost > 0 ? lastCost : null, msg.Number, msg.TenantId);
+                    totalCost -= line.Quantity * lastCost;
                 }
                 else
                 {
-                    logger.LogWarning("Sin stock de {Product} para {Number}; se omite",
-                        line.ProductId, msg.Number);
-                    continue;
+                    totalCost += await costing.RemoveStockAsync(line.ProductId.Value,
+                        warehouse.Id, line.Quantity, msg.Number, msg.TenantId);
                 }
+                moved = true;
             }
-            if (!isReturn && stock.Quantity < line.Quantity)
+            catch (InvalidOperationException ex)
             {
-                logger.LogWarning("Stock insuficiente de {Product} para {Number}; se omite",
-                    line.ProductId, msg.Number);
-                continue;
+                logger.LogWarning("{Error}; se omite línea de {Number}", ex.Message, msg.Number);
             }
-
-            stock.Quantity += isReturn ? line.Quantity : -line.Quantity;
-            db.StockMovements.Add(new StockMovement
-            {
-                TenantId = msg.TenantId,
-                ProductId = line.ProductId.Value,
-                WarehouseId = warehouse.Id,
-                Type = isReturn ? "In" : "Out",
-                Quantity = line.Quantity,
-                Reference = msg.Number
-            });
-            moved = true;
         }
 
-        if (moved) await db.SaveChangesAsync();
+        if (!moved) return;
+
+        await db.SaveChangesAsync();
+
+        if (totalCost != 0)
+        {
+            var method = await costing.MethodAsync();
+            await bus.Publish(new CostOfGoodsSold
+            {
+                TenantId = msg.TenantId,
+                InvoiceId = msg.InvoiceId,
+                Number = msg.Number,
+                TotalCost = totalCost,
+                Currency = msg.Currency,
+                CostingMethod = method
+            }, context.CancellationToken);
+        }
     }
 }

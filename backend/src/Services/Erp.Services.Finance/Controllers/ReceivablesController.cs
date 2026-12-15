@@ -32,6 +32,14 @@ public class ReceivablesController : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { id = receivable.Id }, receivable);
     }
 
+    /// <summary>Cobros de tesorería imputados a una CxC.</summary>
+    [HttpGet("{id:guid}/allocations")]
+    public async Task<IActionResult> GetAllocations(Guid id, CancellationToken ct)
+        => Ok(await _db.PaymentAllocations
+            .Where(a => a.ReceivableId == id)
+            .OrderByDescending(a => a.AllocatedAtUtc)
+            .ToListAsync(ct));
+
     /// <summary>Antigüedad de saldos: 0-30, 31-60, 61-90 y +90 días vencidos.</summary>
     [HttpGet("aging")]
     public async Task<IActionResult> Aging(CancellationToken ct)

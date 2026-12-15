@@ -15,6 +15,8 @@ public class HRDbContext : ErpDbContext
     public DbSet<Payroll> Payrolls => Set<Payroll>();
     public DbSet<PayrollLine> PayrollLines => Set<PayrollLine>();
     public DbSet<Attendance> Attendances => Set<Attendance>();
+    public DbSet<VacationRequest> VacationRequests => Set<VacationRequest>();
+    public DbSet<PayrollConcept> PayrollConcepts => Set<PayrollConcept>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,6 +30,11 @@ public class HRDbContext : ErpDbContext
                 .OnDelete(DeleteBehavior.Cascade);
             b.Ignore(p => p.GrossAmount);
             b.Ignore(p => p.NetAmount);
+        });
+
+        modelBuilder.Entity<VacationRequest>(b =>
+        {
+            b.HasOne(v => v.Employee).WithMany().HasForeignKey(v => v.EmployeeId);
         });
     }
 }

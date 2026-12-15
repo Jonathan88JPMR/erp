@@ -21,6 +21,12 @@ public class EInvoiceService(SalesDbContext db, IEInvoiceProvider provider, ICon
         var ruc = configuration["Sunat:Ruc"] ?? string.Empty;
         var name = configuration["Sunat:BusinessName"] ?? "Empresa";
         var xml = UblInvoiceBuilder.Build(invoice, ruc, name);
+
+        // Firma digital del XML si hay certificado .pfx configurado (producción).
+        var certificate = XmlSigner.LoadCertificate(configuration);
+        if (certificate is not null)
+            xml = XmlSigner.Sign(xml, certificate, "#SignatureSP");
+
         var result = await provider.SendAsync(invoice, xml, ct);
 
         var doc = existing ?? new ElectronicDocument { InvoiceId = invoiceId };

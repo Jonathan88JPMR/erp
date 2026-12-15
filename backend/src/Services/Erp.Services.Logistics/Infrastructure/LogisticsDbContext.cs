@@ -19,6 +19,9 @@ public class LogisticsDbContext : ErpDbContext
     public DbSet<BillOfMaterial> BillOfMaterials => Set<BillOfMaterial>();
     public DbSet<BillOfMaterialLine> BillOfMaterialLines => Set<BillOfMaterialLine>();
     public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
+    public DbSet<InventoryLayer> InventoryLayers => Set<InventoryLayer>();
+    public DbSet<WarehouseTransfer> WarehouseTransfers => Set<WarehouseTransfer>();
+    public DbSet<WarehouseTransferLine> WarehouseTransferLines => Set<WarehouseTransferLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +41,20 @@ public class LogisticsDbContext : ErpDbContext
                 .HasForeignKey(l => l.PurchaseOrderId)
                 .OnDelete(DeleteBehavior.Cascade);
             b.Ignore(p => p.TotalAmount);
+        });
+
+        modelBuilder.Entity<InventoryLayer>(b =>
+        {
+            b.HasIndex(l => new { l.ProductId, l.WarehouseId, l.RemainingQuantity });
+        });
+
+        modelBuilder.Entity<WarehouseTransfer>(b =>
+        {
+            b.HasIndex(t => t.Number);
+            b.HasMany(t => t.Lines)
+                .WithOne(l => l.Transfer)
+                .HasForeignKey(l => l.TransferId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

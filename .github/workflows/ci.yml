@@ -19,6 +19,9 @@ jobs:
         run: |
           dotnet restore Erp.sln
           dotnet build Erp.sln --no-restore -c Release
+      - name: Test
+        working-directory: backend
+        run: dotnet test tests/Erp.Tests --no-build -c Release
 
   frontend:
     runs-on: ubuntu-latest
@@ -29,8 +32,26 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install & build
+      - name: Install
         working-directory: frontend
+        run: npm ci
+      - name: Test
+        working-directory: frontend
+        run: npx ng test --watch=false
+      - name: Build
+        working-directory: frontend
+        run: npx ng build --configuration production
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build service images
+        working-directory: backend
         run: |
-          npm ci
-          npx ng build --configuration production
+          for f in src/*/Dockerfile src/Services/*/Dockerfile; do
+            [ -f "$f" ] || continue
+            name=$(basename "$(dirname "$f")" | tr '[:upper:]' '[:lower:]')
+            echo "Building erp/$name desde $f"
+            docker build -f "$f" -t "erp/$name:ci" .
+          done

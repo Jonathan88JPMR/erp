@@ -16,4 +16,5 @@ public class FinanceDbContext : ErpDbContext
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectCost> ProjectCosts => Set<ProjectCost>();
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
 }

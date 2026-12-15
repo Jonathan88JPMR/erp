@@ -66,7 +66,12 @@ public class PurchaseOrderReceivedConsumer(
     }
 }
 
-/// <summary>Cobro en Tesorería → lo aplica a la CxC más antigua pendiente.</summary>
+/// <summary>
+/// Cobro en Tesorería → lo imputa a la CxC indicada (ReceivableId) y el
+/// excedente cae en cascada a las CxC abiertas del mismo cliente por
+/// antigüedad; sin ReceivableId aplica a la más antigua del cliente o del
+/// tenant. Cada imputación queda en PaymentAllocations.
+/// </summary>
 public class PaymentReceivedConsumer(
     FinanceDbContext db,
     ILogger<PaymentReceivedConsumer> logger) : IConsumer<PaymentReceived>
@@ -74,24 +79,74 @@ public class PaymentReceivedConsumer(
     public async Task Consume(ConsumeContext<PaymentReceived> context)
     {
         var msg = context.Message;
+        var remaining = msg.Amount;
 
-        var receivable = await db.Receivables.IgnoreQueryFilters()
-            .Where(r => r.TenantId == msg.TenantId && r.Status != "Paid")
-            .OrderBy(r => r.DueDate)
-            .FirstOrDefaultAsync();
+        // Imputación explícita a un documento (p.ej. factura específica).
+        if (msg.ReceivableId is { } receivableId)
+        {
+            var target = await db.Receivables.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(r => r.Id == receivableId && r.TenantId == msg.TenantId);
+            if (target is null)
+            {
+                logger.LogWarning("CxC {ReceivableId} no encontrada para el pago {PaymentId}",
+                    receivableId, msg.PaymentId);
+            }
+            else
+            {
+                var applied = Math.Min(remaining, Math.Max(0, target.PendingAmount));
+                if (applied > 0)
+                {
+                    target.ApplyPayment(applied);
+                    db.PaymentAllocations.Add(new PaymentAllocation
+                    {
+                        TenantId = msg.TenantId,
+                        PaymentId = msg.PaymentId,
+                        ReceivableId = target.Id,
+                        Amount = applied
+                    });
+                    remaining -= applied;
+                }
+            }
+        }
 
-        if (receivable is null)
+        // Cascada: resto del cobro a CxC abiertas (del cliente si se conoce) por vencimiento.
+        if (remaining > 0)
+        {
+            var open = await db.Receivables.IgnoreQueryFilters()
+                .Where(r => r.TenantId == msg.TenantId && r.Status != "Paid"
+                            && r.Amount > r.PaidAmount
+                            && (msg.CustomerId == null || r.CustomerId == msg.CustomerId)
+                            && r.Id != msg.ReceivableId)
+                .OrderBy(r => r.DueDate)
+                .ToListAsync();
+
+            foreach (var receivable in open)
+            {
+                if (remaining <= 0) break;
+                var applied = Math.Min(remaining, receivable.PendingAmount);
+                receivable.ApplyPayment(applied);
+                db.PaymentAllocations.Add(new PaymentAllocation
+                {
+                    TenantId = msg.TenantId,
+                    PaymentId = msg.PaymentId,
+                    ReceivableId = receivable.Id,
+                    Amount = applied
+                });
+                remaining -= applied;
+            }
+        }
+
+        if (remaining == msg.Amount)
         {
             logger.LogInformation("Pago {PaymentId} sin CxC pendiente en tenant {Tenant}",
                 msg.PaymentId, msg.TenantId);
             return;
         }
 
-        receivable.ApplyPayment(msg.Amount);
         await db.SaveChangesAsync();
 
-        logger.LogInformation("Pago {PaymentId} aplicado a CxC {ReceivableId} ({Status})",
-            msg.PaymentId, receivable.Id, receivable.Status);
+        logger.LogInformation("Pago {PaymentId} aplicado ({Applied} de {Amount}; restante {Remaining})",
+            msg.PaymentId, msg.Amount - remaining, msg.Amount, remaining);
     }
 }
 

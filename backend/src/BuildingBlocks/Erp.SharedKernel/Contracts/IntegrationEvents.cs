@@ -20,6 +20,31 @@ public record PaymentReceived : IntegrationEvent
     public string Currency { get; init; } = "PEN";
     public string Method { get; init; } = string.Empty;
     public string? CustomerName { get; init; }
+    /// <summary>Cliente al que pertenece el cobro (referencia a CRM sin FK cross-service).</summary>
+    public Guid? CustomerId { get; init; }
+    /// <summary>CxC específica a imputar; null = cascada por antigüedad.</summary>
+    public Guid? ReceivableId { get; init; }
+}
+
+/// <summary>Logística valorizó la salida de stock de una venta (PEPS/UEPS/promedio).</summary>
+public record CostOfGoodsSold : IntegrationEvent
+{
+    public Guid InvoiceId { get; init; }
+    public string Number { get; init; } = string.Empty;
+    /// <summary>Costo total de la mercadería vendida (positivo en venta, negativo en NC).</summary>
+    public decimal TotalCost { get; init; }
+    public string Currency { get; init; } = "PEN";
+    public string CostingMethod { get; init; } = string.Empty;
+}
+
+/// <summary>Solicitud transversal de notificación a usuario(s) (la persiste Sistemas).</summary>
+public record NotificationRequested : IntegrationEvent
+{
+    public string Title { get; init; } = string.Empty;
+    public string Message { get; init; } = string.Empty;
+    public string Type { get; init; } = "Info"; // Info, Warning, Success, Error
+    /// <summary>Usuario destino; null = broadcast a la empresa.</summary>
+    public string? TargetUserId { get; init; }
 }
 
 /// <summary>Contabilidad contabilizó un asiento.</summary>

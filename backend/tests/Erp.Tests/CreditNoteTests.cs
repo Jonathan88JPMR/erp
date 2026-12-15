@@ -102,9 +102,7 @@ public class CreditNoteTests
         });
         await db.SaveChangesAsync();
 
-        var consumer = new Services.Logistics.Application.InvoiceIssuedConsumer(
-            db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
-            NullLogger<Services.Logistics.Application.InvoiceIssuedConsumer>.Instance);
+        var consumer = LogisticsTestFactory.InvoiceConsumer(db);
 
         var evt = Evento(Guid.NewGuid(), "NotaCredito", refId: Guid.NewGuid());
         evt.Lines.Add(new InvoiceIssuedLine { ProductId = productId, Quantity = 3, UnitPrice = 100 });

@@ -18,6 +18,20 @@ public class StockItem : TenantEntity
     public Guid WarehouseId { get; set; }
     public Warehouse? Warehouse { get; set; }
     public decimal Quantity { get; set; }
+    /// <summary>Costo unitario vigente: promedio móvil o último costo según método.</summary>
+    public decimal UnitCost { get; set; }
+}
+
+/// <summary>Capa de costo de inventario para valorización PEPS/UEPS.</summary>
+public class InventoryLayer : TenantEntity
+{
+    public Guid ProductId { get; set; }
+    public Guid WarehouseId { get; set; }
+    public decimal InitialQuantity { get; set; }
+    public decimal RemainingQuantity { get; set; }
+    public decimal UnitCost { get; set; }
+    public DateTime DateUtc { get; set; } = DateTime.UtcNow;
+    public string Reference { get; set; } = string.Empty; // OC-0001, TR-0001, OP-0001…
 }
 
 /// <summary>Kardex: cada entrada/salida de inventario.</summary>

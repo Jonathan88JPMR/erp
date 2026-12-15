@@ -3,6 +3,7 @@ using Erp.Services.HR.Domain;
 using Erp.Services.HR.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Erp.Services.HR.Controllers;
 
@@ -11,8 +12,13 @@ namespace Erp.Services.HR.Controllers;
 public class PayrollsController : ControllerBase
 {
     private readonly HRDbContext _db;
+    private readonly IConfiguration _configuration;
 
-    public PayrollsController(HRDbContext db) => _db = db;
+    public PayrollsController(HRDbContext db, IConfiguration configuration)
+    {
+        _db = db;
+        _configuration = configuration;
+    }
 
     public record CreatePayrollRequest(string Period,
         List<PayrollLineRequest> Lines);
@@ -51,7 +57,12 @@ public class PayrollsController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = payroll.Id }, payroll);
     }
 
-    /// <summary>Genera líneas de sueldo base desde los contratos activos.</summary>
+    /// <summary>
+    /// Genera líneas desde los contratos activos: sueldo base + descuentos,
+    /// aportes e ingresos configurados en PayrollConcept (percentual sobre el
+    /// sueldo o monto fijo). Los conceptos con Country solo aplican si
+    /// coinciden con HR:Country (vacío = todos).
+    /// </summary>
     [HttpPost("{id:guid}/generate")]
     [RequirePermission("hr.payroll.generate")]
     public async Task<IActionResult> Generate(Guid id, CancellationToken ct)
@@ -62,16 +73,43 @@ public class PayrollsController : ControllerBase
         if (payroll.Status != "Open")
             return BadRequest(new { error = "La planilla está cerrada." });
 
+        var country = _configuration["HR:Country"];
+        var concepts = await _db.PayrollConcepts
+            .Where(c => c.IsActive && (c.Country == null || c.Country == "" || c.Country == country))
+            .ToListAsync(ct);
+
         var contracts = await _db.Contracts.Where(c => c.IsActive).ToListAsync(ct);
-        foreach (var contract in contracts.Where(c => !payroll.Lines.Any(l => l.EmployeeId == c.EmployeeId && l.Concept == "Sueldo")))
+        foreach (var contract in contracts)
         {
-            _db.PayrollLines.Add(new PayrollLine
+            if (!payroll.Lines.Any(l => l.EmployeeId == contract.EmployeeId && l.Concept == "Sueldo"))
             {
-                PayrollId = payroll.Id,
-                EmployeeId = contract.EmployeeId,
-                Concept = "Sueldo",
-                Amount = contract.Salary
-            });
+                _db.PayrollLines.Add(new PayrollLine
+                {
+                    PayrollId = payroll.Id,
+                    EmployeeId = contract.EmployeeId,
+                    Concept = "Sueldo",
+                    Amount = contract.Salary
+                });
+            }
+
+            foreach (var concept in concepts)
+            {
+                if (payroll.Lines.Any(l => l.EmployeeId == contract.EmployeeId && l.Concept == concept.Name))
+                    continue;
+
+                var base_ = concept.Calculation == "Percent"
+                    ? contract.Salary * concept.Value / 100m
+                    : concept.Value;
+                var amount = concept.Kind == "Ingreso" ? base_ : -base_;
+
+                _db.PayrollLines.Add(new PayrollLine
+                {
+                    PayrollId = payroll.Id,
+                    EmployeeId = contract.EmployeeId,
+                    Concept = concept.Name,
+                    Amount = Math.Round(amount, 2)
+                });
+            }
         }
         await _db.SaveChangesAsync(ct);
         return Ok(payroll);

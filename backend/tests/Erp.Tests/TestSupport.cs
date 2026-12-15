@@ -43,3 +43,29 @@ public static class Consume
         return mock.Object;
     }
 }
+
+/// <summary>Parámetros de empresa vacíos para tests (fuerza el fallback por configuración).</summary>
+public sealed class FakeCompanyParameters : ICompanyParameters
+{
+    public Task<IReadOnlyDictionary<string, System.Text.Json.JsonElement>> GetAsync(
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<string, System.Text.Json.JsonElement>>(
+            new Dictionary<string, System.Text.Json.JsonElement>());
+}
+
+public static class LogisticsTestFactory
+{
+    /// <summary>Consumer de facturas de Logística con costing PEPS y bus en memoria.</summary>
+    public static Erp.Services.Logistics.Application.InvoiceIssuedConsumer InvoiceConsumer(
+        Erp.Services.Logistics.Infrastructure.LogisticsDbContext db,
+        Microsoft.Extensions.Configuration.IConfiguration? config = null,
+        IPublishEndpoint? bus = null)
+    {
+        config ??= new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var costing = new Erp.Services.Logistics.Application.CostingService(
+            db, new FakeCompanyParameters(), config);
+        return new Erp.Services.Logistics.Application.InvoiceIssuedConsumer(
+            db, costing, bus ?? new Mock<IPublishEndpoint>().Object, config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Erp.Services.Logistics.Application.InvoiceIssuedConsumer>.Instance);
+    }
+}

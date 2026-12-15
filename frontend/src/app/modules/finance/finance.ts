@@ -4,7 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 
 interface Receivable {
-  id: string; description: string; customerName?: string; amount: number;
+  id: string; description: string; customerId?: string; customerName?: string; amount: number;
   paidAmount: number; currency: string; dueDate: string; status: string;
 }
 interface Payable {
@@ -49,7 +49,7 @@ interface Project {
           </div>
         }
         <table>
-          <thead><tr><th>Descripción</th><th>Cliente</th><th>Monto</th><th>Pagado</th><th>Vence</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Descripción</th><th>Cliente</th><th>Monto</th><th>Pagado</th><th>Vence</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             @for (r of receivables(); track r.id) {
               <tr>
@@ -58,7 +58,12 @@ interface Project {
                 <td>{{ r.amount | number: '1.2-2' }} {{ r.currency }}</td>
                 <td>{{ r.paidAmount | number: '1.2-2' }}</td>
                 <td>{{ r.dueDate | date: 'dd/MM/yyyy' }}</td>
-                <td>{{ r.status }}</td>
+                <td><span class="badge">{{ r.status }}</span></td>
+                <td>
+                  @if (r.status !== 'Paid' && r.amount - r.paidAmount > 0) {
+                    <button (click)="collect(r)">Cobrar</button>
+                  }
+                </td>
               </tr>
             }
           </tbody>
@@ -142,6 +147,28 @@ export class Finance implements OnInit {
     this.http.post<Project>('/finance/api/projects', this.newProject).subscribe(() => {
       this.newProject = { code: '', name: '', budget: 0, currency: 'PEN' };
       this.load();
+    });
+  }
+
+  /// <summary>Registra el cobro en Tesorería imputado a esta CxC (monto = saldo pendiente).</summary>
+  collect(r: Receivable): void {
+    const pending = r.amount - r.paidAmount;
+    const input = prompt(`Monto a cobrar de ${r.description} (pendiente ${pending.toFixed(2)} ${r.currency}):`, pending.toFixed(2));
+    if (input === null) return;
+    const amount = Number(input);
+    if (!amount || amount <= 0) return;
+
+    this.http.post('/treasury/api/payments', {
+      reference: `COB-${r.description}`,
+      amount,
+      currency: r.currency,
+      method: 'Transferencia',
+      customerName: r.customerName,
+      customerId: r.customerId ?? null,
+      receivableId: r.id,
+    }).subscribe({
+      next: () => this.load(),
+      error: (e) => alert(e.error?.error ?? 'Error al registrar el cobro'),
     });
   }
 }

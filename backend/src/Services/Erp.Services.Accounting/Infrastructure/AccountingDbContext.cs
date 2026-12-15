@@ -15,6 +15,7 @@ public class AccountingDbContext : ErpDbContext
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
     public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
+    public DbSet<AccountingPeriod> AccountingPeriods => Set<AccountingPeriod>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,6 +30,11 @@ public class AccountingDbContext : ErpDbContext
                 .OnDelete(DeleteBehavior.Cascade);
             b.Ignore(e => e.TotalDebit);
             b.Ignore(e => e.TotalCredit);
+        });
+
+        modelBuilder.Entity<AccountingPeriod>(b =>
+        {
+            b.HasIndex(p => new { p.TenantId, p.Period }).IsUnique();
         });
     }
 }

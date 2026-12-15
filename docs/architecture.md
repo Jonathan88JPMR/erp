@@ -46,7 +46,7 @@ Erp.Services.X/
 - **Síncrona**: REST vía gateway solo para consultas puntuales (evitar chatty).
 - **Asíncrona**: eventos de integración por RabbitMQ — cada servicio publica
   eventos de su agregado (p.ej. `InvoiceIssued`, `PaymentReceived`,
-  `EmployeeHired`, `PropertyReserved`) y los demás se suscriben.
+  `PurchaseOrderReceived`, `EmployeePayrollClosed`) y los demás se suscriben.
 - **Transactional Outbox** en `Erp.Infrastructure`: los eventos se guardan en
   la misma transacción de BD y un dispatcher los publica — garantiza
   consistencia eventual sin transacciones distribuidas.
@@ -55,11 +55,13 @@ Erp.Services.X/
 
 | Evento | Productor | Consumidores |
 |---|---|---|
-| `JournalEntryPosted` | Accounting | Finance, Treasury |
-| `InvoiceIssued` | CRM/Logistics | Accounting, Finance |
-| `PaymentReceived` | Treasury | Finance, Accounting, CRM |
-| `StockMovementRecorded` | Logistics | Accounting (valorización) |
-| `EmployeePayrollClosed` | HR | Accounting, Treasury |
+| `InvoiceIssued` | Sales | Accounting, Finance, Logistics, CRM |
+| `PaymentReceived` | Treasury | Finance (imputación a CxC), Accounting |
+| `PurchaseOrderReceived` | Logistics | Accounting (compras/pasivo) |
+| `CostOfGoodsSold` | Logistics | Accounting (salida valorizada) |
+| `StockMovementRecorded` | Logistics | Accounting (ajustes de inventario) |
+| `EmployeePayrollClosed` | HR | Accounting |
+| `NotificationRequested` | Cualquier servicio | Systems (notificaciones in-app) |
 
 ## 4. Multi-tenancy (multiempresa)
 
@@ -91,12 +93,14 @@ Al crear una empresa se aplica la plantilla y luego se ajusta por empresa.
 
 - JWT emitido por Identity con claims: `sub`, `tenant_id`[], `roles`, `permissions`.
 - Autorización por políticas: `HasPermission("accounting.journal.post")`.
-- Auditoría transversal: Systems consume `AuditEvent` de todos los servicios.
+- Auditoría transversal: Systems consume `EntityChangedAudit` de todos los servicios.
 - Rate limiting y CORS en el gateway. Secrets fuera del repo (user-secrets/env).
 
 ## 7. Observabilidad y resiliencia
 
 - Serilog estructurado + OpenTelemetry (traces/metrics) exportable a OTLP.
+- Stack local en `docker-compose.yml`: Grafana Alloy (colector OTLP) +
+  Jaeger (UI de trazas en `:16686`). Cada servicio exporta vía `Otlp:Endpoint`.
 - Health checks por servicio (`/health`, `/health/ready`) agregados en gateway.
 - Polly: retries con backoff, circuit breaker, timeouts en HttpClient.
 

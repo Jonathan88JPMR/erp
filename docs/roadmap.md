@@ -19,7 +19,10 @@
 
 - [x] Plan de cuentas, asientos manuales, balance/mayor
 - [x] Outbox + eventos de integración (RabbitMQ/MassTransit)
-- [ ] Cierres de período, centros de costo, asientos automáticos de compras/inventario
+- [x] Cierres de período (`AccountingPeriod` + `POST /api/periods/close` + `{period}/reopen`;
+      bloqueia criação/contabilização de asientos no período), centros de costo,
+      asientos automáticos de compras (`PurchaseOrderReceived` → 60/40 debe, 42 haber)
+      e de costo de vendas (`CostOfGoodsSold` → 69 debe, 20 haber)
 
 ## Fase 3 — Operativa
 
@@ -27,15 +30,25 @@
 - [x] WhatsApp: integración Evolution API (envío/recepción, timeline por cliente, lead automático)
 - [x] Tesorería: bancos, movimientos, conciliación básica
 - [x] Finanzas: CxC/CxP conectado a eventos (aging de saldos)
-- [ ] Asignación de agentes, notificaciones, media en WhatsApp
-- [ ] Aplicación de pagos a CxC específica por cliente/documento
+- [x] Asignación de agentes (`POST /api/whatsapp/conversations/{id}/assign|unassign` →
+      `NotificationRequested` → Sistemas notifica o agente), media em WhatsApp
+      (`send-media` via Evolution API + webhook que registra `MediaType`/`MediaUrl`)
+- [x] Aplicação de pagos a CxC específica por cliente/documento (`receivableId`/`customerId`
+      no Payment de Tesoreria → `PaymentAllocation` em Finanzas; excedente em cascata
+      por antigüedad)
 
 ## Fase 4 — Logística y RRHH
 
 - [x] Productos, almacenes, stock, kardex, órdenes de compra (recepción → CxP)
 - [x] Empleados, contratos, planilla (cierre → asiento provisión), asistencia
-- [ ] Transferencias entre almacenes, valorización PEPS/UEPS
-- [ ] Descuentos/aportes en planilla por país, vacaciones
+- [x] Transferencias entre almacenes (`WarehouseTransfer` TR-XXXXXX: Draft →
+      InTransit → Received, despacho valorizado e recepção no mesmo custo),
+      valorización PEPS/UEPS/Promedio (`InventoryLayer` + `StockItem.UnitCost`,
+      método via `costingMethod` em Company.Parameters)
+- [x] Descuentos/aportes em planilla por país (`PayrollConcept` percentual/fixo
+      com filtro `HR:Country`, aplicados no `generate`), vacaciones
+      (`VacationRequest` Pending → Approved/Rejected + saldo anual via
+      `HR:AnnualVacationDays` + marcação de asistência tipo Vacation)
 
 ## Fase 5 — Enterprise
 
@@ -45,7 +58,10 @@
 - [x] Despliegue: Dockerfile por servicio + docker-compose completo (9 servicios + gateway + infra)
 - [x] Multi-idioma (i18n Angular: I18nService + pipe `t` + selector ES/EN en el sidebar) y jobs programados (RecurringJob base: depreciación mensual automática + liberación de reservas vencidas)
 - [ ] Formatos fiscales por país adicionales (el motor de impuestos ya es configurable)
-- [ ] Kubernetes/Azure Container Apps, CI/CD, OpenTelemetry → observabilidad
+- [x] CI: build + `dotnet test` + `ng test` + build das imagens Docker por serviço
+- [x] OpenTelemetry → observabilidad: Jaeger all-in-one no docker-compose
+      (`Otlp:Endpoint` configurado nos serviços, UI em :16686)
+- [ ] Kubernetes/Azure Container Apps (deploy/CD)
 
 ## Fase 6 — Núcleo comercial y configurabilidad (Onda A)
 
@@ -81,4 +97,7 @@
 - [x] Multi-sucursal transversal: `BranchId` en JournalEntry/PurchaseOrder/SalesOrder/Invoice + filtro `?branchId=` en listados (maestro `Branch` en Tenant)
 - [x] Secuencias por tenant en procesos sin contexto: `ISequenceGenerator.NextForTenantAsync`
 - [x] OpenTelemetry: `AddErpObservability` en los 10 servicios (trazas ASP.NET + HttpClient + MassTransit, métricas de runtime; OTLP solo si `Otlp:Endpoint` configurado)
-- [ ] Kubernetes/Azure Container Apps, certificado digital real (.pfx) para firma XML SUNAT
+- [x] Certificado digital real (.pfx) para firma XML SUNAT: `XmlSigner` aplica
+      XMLDSig enveloped RSA-SHA256 em `ext:UBLExtensions` quando `Sunat:CertificatePath`
+      está configurado (sem certificado, devolve o XML sem firma para dev)
+- [ ] Kubernetes/Azure Container Apps

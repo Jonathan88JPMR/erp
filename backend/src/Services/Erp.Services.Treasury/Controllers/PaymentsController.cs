@@ -21,7 +21,7 @@ public class PaymentsController : ControllerBase
     }
 
     public record CreatePaymentRequest(string Reference, decimal Amount, string Currency,
-        string Method, string? CustomerName);
+        string Method, string? CustomerName, Guid? CustomerId, Guid? ReceivableId);
 
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct)
@@ -36,7 +36,8 @@ public class PaymentsController : ControllerBase
             return BadRequest(new { error = "El monto debe ser mayor a cero." });
 
         var payment = Payment.Create(request.Reference, request.Amount,
-            request.Currency ?? "PEN", request.Method, request.CustomerName, _tenant.TenantId);
+            request.Currency ?? "PEN", request.Method, request.CustomerName, _tenant.TenantId,
+            request.CustomerId, request.ReceivableId);
 
         _db.Payments.Add(payment);
         await _db.SaveChangesAsync(ct);

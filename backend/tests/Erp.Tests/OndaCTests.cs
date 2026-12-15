@@ -62,8 +62,7 @@ public class ManufacturingTests
         db.StockItems.Add(new StockItem { TenantId = TestIds.TenantId, ProductId = productId, WarehouseId = wh.Id, Quantity = 10 });
         await db.SaveChangesAsync();
 
-        var consumer = new InvoiceIssuedConsumer(db, new ConfigurationBuilder().Build(),
-            NullLogger<InvoiceIssuedConsumer>.Instance);
+        var consumer = LogisticsTestFactory.InvoiceConsumer(db);
 
         await consumer.Consume(Consume.Of(new InvoiceIssued
         {
@@ -90,8 +89,7 @@ public class ManufacturingTests
         db.StockItems.Add(new StockItem { TenantId = TestIds.TenantId, ProductId = productId, WarehouseId = wh.Id, Quantity = 1 });
         await db.SaveChangesAsync();
 
-        var consumer = new InvoiceIssuedConsumer(db, new ConfigurationBuilder().Build(),
-            NullLogger<InvoiceIssuedConsumer>.Instance);
+        var consumer = LogisticsTestFactory.InvoiceConsumer(db);
 
         await consumer.Consume(Consume.Of(new InvoiceIssued
         {

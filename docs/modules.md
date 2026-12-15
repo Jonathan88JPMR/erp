@@ -18,55 +18,69 @@
 
 - Plan de cuentas jerárquico multi-empresa, centros de costo.
 - Asientos contables (doble partida), asientos automáticos desde eventos
-  (`InvoiceIssued`, `PaymentReceived`, `StockMovementRecorded`).
-- Libros mayor/diario, balance, estado de resultados, cierres de período.
-- Agregados: `Account`, `JournalEntry`, `JournalLine`, `FiscalPeriod`, `CostCenter`.
+  (`InvoiceIssued`, `PaymentReceived`, `PurchaseOrderReceived`,
+  `CostOfGoodsSold`, `EmployeePayrollClosed`).
+- Libros mayor/diario, balance, estado de resultados, cierres de período
+  (`AccountingPeriod` bloquea asientos del período cerrado).
+- Agregados: `Account`, `JournalEntry`, `JournalLine`, `AccountingPeriod`, `CostCenter`, `FixedAsset`.
 
 ## 4. Finanzas (`Erp.Services.Finance`)
 
 - Cuentas por cobrar/pagar, vencimientos, aging.
+- Imputación de cobros a CxC por documento (`PaymentAllocation`), con cascada
+  por antigüedad para el excedente.
 - Presupuestos por centro de costo, control de ejecución.
 - Flujo de caja proyectado, indicadores financieros.
-- Agregados: `Receivable`, `Payable`, `Budget`, `CashFlowProjection`.
+- Agregados: `Receivable`, `Payable`, `PaymentAllocation`, `Budget`, `Project`, `ExchangeRate`.
 
 ## 5. Logística (`Erp.Services.Logistics`)
 
 - Productos/servicios, almacenes, stock por ubicación, kardex.
 - Compras: requisición → orden → recepción → factura.
-- Transferencias entre almacenes, ajustes de inventario, valorización
-  (PEPS/UEPS/promedio configurable por empresa).
-- Agregados: `Product`, `Warehouse`, `StockItem`, `PurchaseOrder`, `StockMovement`.
+- Transferencias entre almacenes (`WarehouseTransfer`: despacho valorizado →
+  tránsito → recepción en el destino), ajustes de inventario, valorización
+  (PEPS/UEPS/promedio configurable por empresa vía `InventoryLayer` +
+  `costingMethod` en `Company.Parameters`).
+- Agregados: `Product`, `Warehouse`, `StockItem`, `PurchaseOrder`, `StockMovement`,
+  `InventoryLayer`, `WarehouseTransfer`.
 
 ## 6. Recursos Humanos (`Erp.Services.HR`)
 
 - Empleados, contratos, organigrama, cargos.
 - Planillas: sueldos, bonos, descuentos, aportes, planillas por período.
-- Asistencia, vacaciones, permisos, evaluaciones de desempeño.
+- Asistencia, vacaciones (`VacationRequest` con saldo anual y aprobación que
+  marca asistencia), permisos, evaluaciones de desempeño.
+- Conceptos de planilla configurables por país (`PayrollConcept`:
+  ingreso/descuento/aporte, % del sueldo o monto fijo, aplicados en `generate`).
 - Publica `EmployeePayrollClosed` → contabiliza provisiones y pago.
-- Agregados: `Employee`, `Contract`, `Payroll`, `PayrollLine`, `Attendance`.
+- Agregados: `Employee`, `Contract`, `Payroll`, `PayrollLine`, `Attendance`,
+  `VacationRequest`, `PayrollConcept`.
 
 ## 7. Tesorería (`Erp.Services.Treasury`)
 
 - Bancos y cuentas bancarias, cajas chicas.
 - Pagos y cobranzas, cheques, transferencias, conciliación bancaria.
-- Integración con Finance (aplica pagos a CxC/CxP) y Accounting (asientos).
-- Agregados: `BankAccount`, `Payment`, `Collection`, `BankReconciliation`.
+- Integración con Finance (aplica pagos a CxC por documento vía `receivableId`
+  o en cascada por antigüedad) y Accounting (asientos).
+- Agregados: `BankAccount`, `BankMovement`, `Payment`.
 
 ## 8. CRM Inmobiliario (`Erp.Services.CRM`)
 
 - Clientes/leads, pipeline de ventas, actividades, cotizaciones.
 - **Inmobiliaria**: propiedades (tipo, ubicación, precio, estado), proyectos,
   reservas, ventas, agentes/comisiones.
-- **WhatsApp (Evolution API)**: enviar/recibir mensajes, plantillas, historial
-  por cliente, asignación a agentes, notas automáticas en el timeline.
+- **WhatsApp (Evolution API)**: enviar/recibir mensajes y media (imagen, audio,
+  video, documento), historial por cliente, asignación a agentes
+  (`assign`/`unassign` → `NotificationRequested`), notas automáticas en el timeline.
 - Publica `InvoiceIssued`/`PropertyReserved` → Finance/Accounting.
 - Agregados: `Customer`, `Lead`, `Property`, `Opportunity`, `WhatsAppConversation`, `WhatsAppMessage`.
 
 ## 9. Sistemas (`Erp.Services.Systems`)
 
-- Auditoría centralizada (consume `AuditEvent` de todos los servicios).
+- Auditoría centralizada (consume `EntityChangedAudit` de todos los servicios).
 - Parámetros globales, integraciones externas (SUNAT/OSE si aplica), jobs.
-- Salud del sistema, logs, notificaciones (email/push/in-app).
+- Salud del sistema, logs, notificaciones in-app (consume `NotificationRequested`
+  de cualquier servicio; dirigidas o broadcast).
 - Agregados: `AuditLog`, `IntegrationEndpoint`, `ScheduledJob`, `Notification`.
 
 ## Matriz de interacción típica (venta inmobiliaria)

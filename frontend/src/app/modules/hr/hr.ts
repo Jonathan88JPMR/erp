@@ -19,6 +19,15 @@ interface Attendance {
   id: string; employeeId: string; date: string;
   checkIn?: string; checkOut?: string; type: string;
 }
+interface VacationRequest {
+  id: string; employeeId: string; startDate: string; endDate: string;
+  days: number; reason?: string; status: string;
+}
+interface PayrollConcept {
+  id: string; name: string; kind: string; calculation: string;
+  value: number; country?: string; isActive: boolean;
+}
+interface VacationBalance { entitlement: number; used: number; available: number; }
 
 @Component({
   selector: 'app-hr',
@@ -110,6 +119,80 @@ interface Attendance {
         </table>
       }
 
+      @if (tab() === 'Vacaciones') {
+        <form class="inline-form" (ngSubmit)="createVacation()">
+          <select [(ngModel)]="newVacation.employeeId" name="vemp" required>
+            <option value="">Empleado…</option>
+            @for (e of employees(); track e.id) {
+              <option [value]="e.id">{{ e.firstName }} {{ e.lastName }}</option>
+            }
+          </select>
+          <input [(ngModel)]="newVacation.startDate" name="vstart" type="date" required />
+          <input [(ngModel)]="newVacation.endDate" name="vend" type="date" required />
+          <input [(ngModel)]="newVacation.reason" name="vreason" placeholder="Motivo" />
+          <button type="submit">Solicitar</button>
+        </form>
+        @if (balance(); as b) {
+          <p class="hint">Saldo {{ balanceYear }}: {{ b.available }} días disponibles de {{ b.entitlement }} (usados {{ b.used }})</p>
+        }
+        <table>
+          <thead><tr><th>Empleado</th><th>Desde</th><th>Hasta</th><th>Días</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (v of vacations(); track v.id) {
+              <tr>
+                <td>{{ employeeName(v.employeeId) }}</td>
+                <td>{{ v.startDate | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ v.endDate | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ v.days }}</td>
+                <td><span class="badge">{{ v.status }}</span></td>
+                <td>
+                  @if (v.status === 'Pending') {
+                    <button class="recv" (click)="approveVacation(v)">Aprobar</button>
+                    <button class="close" (click)="rejectVacation(v)">Rechazar</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (tab() === 'Conceptos') {
+        <form class="inline-form" (ngSubmit)="createConcept()">
+          <input [(ngModel)]="newConcept.name" name="cname" placeholder="Nombre (AFP, EsSalud…)" required />
+          <select [(ngModel)]="newConcept.kind" name="ckind">
+            <option value="Descuento">Descuento</option>
+            <option value="Aporte">Aporte</option>
+            <option value="Ingreso">Ingreso</option>
+          </select>
+          <select [(ngModel)]="newConcept.calculation" name="ccalc">
+            <option value="Percent">% del sueldo</option>
+            <option value="Fixed">Monto fijo</option>
+          </select>
+          <input [(ngModel)]="newConcept.value" name="cval" type="number" step="0.01" placeholder="Valor" required />
+          <input [(ngModel)]="newConcept.country" name="ccountry" placeholder="País (vacío = todos)" />
+          <button type="submit">Agregar concepto</button>
+        </form>
+        <table>
+          <thead><tr><th>Nombre</th><th>Tipo</th><th>Cálculo</th><th>Valor</th><th>País</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            @for (c of concepts(); track c.id) {
+              <tr>
+                <td>{{ c.name }}</td>
+                <td>{{ c.kind }}</td>
+                <td>{{ c.calculation === 'Percent' ? '% sueldo' : 'Fijo' }}</td>
+                <td>{{ c.value }}</td>
+                <td>{{ c.country || 'Todos' }}</td>
+                <td><span class="badge">{{ c.isActive ? 'Activo' : 'Inactivo' }}</span></td>
+                <td>
+                  <button (click)="toggleConcept(c)">{{ c.isActive ? 'Desactivar' : 'Activar' }}</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
       @if (tab() === 'Asistencia') {
         <form class="inline-form">
           <select [(ngModel)]="attEmployeeId" name="att">
@@ -149,17 +232,26 @@ interface Attendance {
     button { border: 1px solid #cbd5e1; background: #fff; border-radius: 0.3rem; cursor: pointer; padding: 0.35rem 0.7rem; }
     button[type='submit'] { background: #3b82f6; color: #fff; border-color: #3b82f6; }
     .close { background: #dc2626; color: #fff; border-color: #dc2626; margin-left: 0.4rem; }
+    .recv { background: #059669; color: #fff; border: none; padding: 0.35rem 0.6rem; border-radius: 0.3rem; cursor: pointer; }
+    .hint { font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem; }
   `,
 })
 export class Hr implements OnInit {
   private readonly http = inject(HttpClient);
 
-  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Asistencia'];
+  protected readonly tabs = ['Empleados', 'Contratos', 'Planillas', 'Conceptos', 'Vacaciones', 'Asistencia'];
   protected readonly tab = signal('Empleados');
   protected readonly employees = signal<Employee[]>([]);
   protected readonly contracts = signal<Contract[]>([]);
   protected readonly payrolls = signal<Payroll[]>([]);
   protected readonly attendances = signal<Attendance[]>([]);
+  protected readonly vacations = signal<VacationRequest[]>([]);
+  protected readonly concepts = signal<PayrollConcept[]>([]);
+  protected readonly balance = signal<VacationBalance | null>(null);
+  protected readonly balanceYear = new Date().getFullYear();
+
+  protected newVacation = { employeeId: '', startDate: '', endDate: '', reason: '' };
+  protected newConcept = { name: '', kind: 'Descuento', calculation: 'Percent', value: 0, country: '', isActive: true };
 
   protected newEmployee = { firstName: '', lastName: '', email: '', position: '', salary: 0, hireDate: new Date().toISOString() };
   protected newContract = { employeeId: '', position: '', salary: 0, startDate: new Date().toISOString(), type: 'Indefinido' };
@@ -175,6 +267,48 @@ export class Hr implements OnInit {
     this.http.get<Contract[]>('/hr/api/contracts').subscribe((x) => this.contracts.set(x));
     this.http.get<Payroll[]>('/hr/api/payrolls').subscribe((x) => this.payrolls.set(x));
     this.http.get<Attendance[]>('/hr/api/attendances').subscribe((x) => this.attendances.set(x));
+    this.http.get<VacationRequest[]>('/hr/api/vacations').subscribe((x) => this.vacations.set(x));
+    this.http.get<PayrollConcept[]>('/hr/api/payrollconcepts').subscribe((x) => this.concepts.set(x));
+  }
+
+  protected createVacation(): void {
+    const v = this.newVacation;
+    if (!v.employeeId || !v.startDate || !v.endDate) return;
+    this.http.post('/hr/api/vacations', v).subscribe({
+      next: () => {
+        this.newVacation = { employeeId: '', startDate: '', endDate: '', reason: '' };
+        this.loadAll();
+      },
+      error: (e) => alert(e.error?.error ?? 'Error al solicitar vacaciones'),
+    });
+  }
+
+  protected approveVacation(v: VacationRequest): void {
+    this.http.post(`/hr/api/vacations/${v.id}/approve`, {}).subscribe({
+      next: () => {
+        this.loadAll();
+        this.http.get<VacationBalance>(`/hr/api/vacations/balance/${v.employeeId}`)
+          .subscribe((b) => this.balance.set(b));
+      },
+      error: (e) => alert(e.error?.error ?? 'Error al aprobar'),
+    });
+  }
+
+  protected rejectVacation(v: VacationRequest): void {
+    this.http.post(`/hr/api/vacations/${v.id}/reject`, {})
+      .subscribe({ next: () => this.loadAll(), error: (e) => alert(e.error?.error ?? 'Error al rechazar') });
+  }
+
+  protected createConcept(): void {
+    this.http.post('/hr/api/payrollconcepts', this.newConcept).subscribe(() => {
+      this.newConcept = { name: '', kind: 'Descuento', calculation: 'Percent', value: 0, country: '', isActive: true };
+      this.loadAll();
+    });
+  }
+
+  protected toggleConcept(c: PayrollConcept): void {
+    this.http.put(`/hr/api/payrollconcepts/${c.id}`, { ...c, isActive: !c.isActive })
+      .subscribe(() => this.loadAll());
   }
 
   protected employeeName(id: string): string {

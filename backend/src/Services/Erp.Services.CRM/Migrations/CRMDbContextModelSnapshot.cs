@@ -491,6 +491,13 @@ namespace Erp.Services.CRM.Migrations
                     b.Property<string>("ExternalMessageId")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MediaUrl")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("SentAtUtc")
                         .HasColumnType("datetime2");
 

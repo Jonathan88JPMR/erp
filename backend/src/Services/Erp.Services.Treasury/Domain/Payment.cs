@@ -11,11 +11,16 @@ public class Payment : TenantEntity
     public string Currency { get; set; } = "PEN";
     public string Method { get; set; } = string.Empty; // Efectivo, Transferencia, Cheque, Tarjeta
     public string? CustomerName { get; set; }
+    /// <summary>Cliente del cobro (referencia a CRM, sin FK cross-service).</summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>CxC destino en Finanzas; null = imputación por antigüedad.</summary>
+    public Guid? ReceivableId { get; set; }
     public DateTime PaymentDate { get; set; } = DateTime.UtcNow;
     public string Status { get; set; } = "Confirmed"; // Confirmed, Cancelled
 
     public static Payment Create(string reference, decimal amount, string currency,
-        string method, string? customerName, Guid tenantId)
+        string method, string? customerName, Guid tenantId,
+        Guid? customerId = null, Guid? receivableId = null)
     {
         var payment = new Payment
         {
@@ -24,6 +29,8 @@ public class Payment : TenantEntity
             Currency = currency,
             Method = method,
             CustomerName = customerName,
+            CustomerId = customerId,
+            ReceivableId = receivableId,
             TenantId = tenantId
         };
 
@@ -35,6 +42,8 @@ public class Payment : TenantEntity
             Currency = currency,
             Method = method,
             CustomerName = customerName,
+            CustomerId = customerId,
+            ReceivableId = receivableId,
             TenantId = tenantId
         });
 

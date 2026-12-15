@@ -1,4 +1,5 @@
 using Erp.Infrastructure.Security;
+using Erp.Services.Logistics.Application;
 using Erp.Services.Logistics.Domain;
 using Erp.Services.Logistics.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -12,11 +13,14 @@ public class PurchaseOrdersController : ControllerBase
 {
     private readonly LogisticsDbContext _db;
     private readonly Erp.Infrastructure.Tenancy.ICurrentUser _currentUser;
+    private readonly CostingService _costing;
 
-    public PurchaseOrdersController(LogisticsDbContext db, Erp.Infrastructure.Tenancy.ICurrentUser currentUser)
+    public PurchaseOrdersController(LogisticsDbContext db, Erp.Infrastructure.Tenancy.ICurrentUser currentUser,
+        CostingService costing)
     {
         _db = db;
         _currentUser = currentUser;
+        _costing = costing;
     }
 
     public record CreatePORequest(string SupplierName, string? Currency,
@@ -89,35 +93,8 @@ public class PurchaseOrdersController : ControllerBase
         if (result.IsFailure) return BadRequest(new { error = result.Error.Message });
 
         foreach (var line in po.Lines)
-        {
-            _db.StockMovements.Add(new StockMovement
-            {
-                ProductId = line.ProductId,
-                WarehouseId = request.WarehouseId,
-                Type = "In",
-                Quantity = line.Quantity,
-                UnitCost = line.UnitPrice,
-                Reference = po.Number,
-                TenantId = po.TenantId
-            });
-
-            var stock = await _db.StockItems.FirstOrDefaultAsync(
-                s => s.ProductId == line.ProductId && s.WarehouseId == request.WarehouseId, ct);
-            if (stock is null)
-            {
-                _db.StockItems.Add(new StockItem
-                {
-                    ProductId = line.ProductId,
-                    WarehouseId = request.WarehouseId,
-                    Quantity = line.Quantity,
-                    TenantId = po.TenantId
-                });
-            }
-            else
-            {
-                stock.Quantity += line.Quantity;
-            }
-        }
+            await _costing.AddStockAsync(line.ProductId, request.WarehouseId,
+                line.Quantity, line.UnitPrice, po.Number, po.TenantId, ct);
 
         await _db.SaveChangesAsync(ct);
         return Ok(po);
